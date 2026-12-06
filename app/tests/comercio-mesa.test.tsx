@@ -1,0 +1,222 @@
+// @vitest-environment jsdom
+// LOJA DA MESA (2026-12) — relato do dono: "os jogadores, quando estão em um
+// lugar, não conseguem ver o que tem pra comprar — parece incompleto". Causa:
+// a loja vivia só no localStorage de cada aparelho e a ComercioTab auto-rolava
+// uma loja PRÓPRIA pra qualquer um → cada jogador via um sorteio diferente do
+// do mestre; re-rolar/comprar não se propagava; "o mestre ainda não abriu"
+// nunca refletia decisão do mestre.
+// Agora (commerce-store): com sala viva o estoque é o que o MESTRE publicou em
+// state.lojas; o jogador não rola nada; o mestre vê uma PRÉVIA local até abrir
+// pros jogadores; re-rolar/travar publicam. Fora de sessão nada muda.
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { buildCatalog } from '../src/data/catalog'
+import { CatalogProvider } from '../src/data/CatalogContext'
+import { ComercioTab } from '../src/components/compendium/LocationSheet'
+import { InMemorySessionRepo } from '../src/data/session-repo/in-memory'
+import { SessionRepoProvider } from '../src/data/session-repo/provider'
+import { getLiveSession, setLiveSession } from '../src/data/session-repo/live-session'
+import { __setUserForTests } from '../src/data/session-repo/auth-state'
+import { __resetCommerceStoreForTests, getShopState } from '../src/data/commerce-store'
+import { __resetSettingsForTests } from '../src/settings'
+import { __resetSelectedCreatureForTests } from '../src/data/selected-creature-store'
+import type { LojaPublicada, SessionState } from '../src/data/session-repo/contract'
+import type { IndexManifest, VaultDoc } from '../src/data/types'
+
+const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+const vaultDataDir = path.join(path.dirname(appDir), 'vault-data')
+const manifest = JSON.parse(fs.readFileSync(path.join(vaultDataDir, 'index.json'), 'utf8')) as IndexManifest
+const catalog = buildCatalog(manifest)
+const readDoc = (id: string): VaultDoc =>
+  JSON.parse(fs.readFileSync(path.join(vaultDataDir, `${id}.json`), 'utf8')) as VaultDoc
+
+const CANTO_ALTO_ID = 'Atlas/Mundo Livre/Principado das Flores/Canto Alto'
+const LILA_ID = 'Atlas/Mundo Livre/Federação Áurea/Campos do Provento/Lilá'
+const cantoAlto = readDoc(CANTO_ALTO_ID)
+const ANEL_ID = 'Sistema/Equipamento/Tesouros/Equipamentos/Equipamentos de Perícia/Anel Canário'
+
+/** Loja publicada à mão: SÓ o Anel Canário (o sorteio local nunca daria isso
+ *  sozinho — prova que a tela mostra a publicação, não uma rolagem própria). */
+function lojaDoAnel(rolagemId = 'rol-1', quantidade = 2): LojaPublicada {
+  return {
+    pronta: [{ key: ANEL_ID, nome: 'Anel Canário', label: 'Anel Canário', tier: 'A', quantidade, preco: 40 }],
+    encomenda: [],
+    travada: false,
+    localType: 'Capital',
+    rolagemId,
+    em: '2026-12-06T10:00:00Z',
+  }
+}
+
+function makeStorage(): Storage {
+  const data = new Map<string, string>()
+  return {
+    get length() {
+      return data.size
+    },
+    clear: () => data.clear(),
+    getItem: (k) => (data.has(k) ? data.get(k)! : null),
+    key: (i) => [...data.keys()][i] ?? null,
+    removeItem: (k) => void data.delete(k),
+    setItem: (k, v) => void data.set(k, String(v)),
+  }
+}
+
+beforeAll(() => {
+  if (!window.localStorage) Object.defineProperty(window, 'localStorage', { value: makeStorage(), configurable: true })
+  globalThis.fetch = (async (input: unknown) => {
+    const rel = decodeURIComponent(String(input).replace(/^\/vault-data\//, ''))
+    const file = path.join(vaultDataDir, rel)
+    const ok = fs.existsSync(file)
+    return { ok, status: ok ? 200 : 404, json: async () => JSON.parse(fs.readFileSync(file, 'utf8')) }
+  }) as typeof fetch
+})
+beforeEach(() => {
+  window.localStorage.clear()
+  __resetCommerceStoreForTests()
+  __resetSettingsForTests()
+  __resetSelectedCreatureForTests()
+})
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  setLiveSession(null)
+  __setUserForTests(null)
+})
+
+async function mesa(userId: string, state: SessionState = {}) {
+  const repo = new InMemorySessionRepo()
+  const sess = await repo.createSession({ name: 'Mesa', gmUserId: 'gm-1', code: 'LJ1', state: structuredClone(state) })
+  setLiveSession({ sessionId: sess.id, state: structuredClone(state), gmUserId: 'gm-1', characters: [], members: [], encounters: [] })
+  __setUserForTests({ id: userId, nome: userId })
+  // o Modo Mestre segue o papel na sala (#440 — o AppShell força; aqui direto)
+  if (userId === 'gm-1') window.localStorage.setItem('pleitost.settings.mestre', 'true')
+  __resetSettingsForTests()
+  repo.actingUserId = userId
+  return { repo, sessId: sess.id }
+}
+
+function renderLoja(repo: InMemorySessionRepo | null) {
+  return render(
+    <CatalogProvider catalog={catalog}>
+      <MemoryRouter>
+        <SessionRepoProvider repo={repo}>
+          <ComercioTab doc={cantoAlto} />
+        </SessionRepoProvider>
+      </MemoryRouter>
+    </CatalogProvider>,
+  )
+}
+
+/** Espera os candidatos carregarem (o botão de rolar do mestre habilita). */
+async function rolarPronto(nome: RegExp) {
+  const b = (await screen.findByRole('button', { name: nome })) as HTMLButtonElement
+  await waitFor(() => expect(b.disabled).toBe(false))
+  return b
+}
+
+describe('loja da MESA — jogador', () => {
+  it('sem loja publicada: "o mestre ainda não abriu" e NÃO rola uma loja própria', async () => {
+    const { repo } = await mesa('p1')
+    renderLoja(repo)
+    expect(await screen.findByText('O mestre ainda não abriu a loja deste lugar.')).toBeTruthy()
+    // dá tempo do catálogo de candidatos carregar (era aí que o auto-rolar disparava)
+    await new Promise((r) => setTimeout(r, 400))
+    expect(getShopState(CANTO_ALTO_ID)).toBeNull()
+    expect(screen.queryByText('O mestre ainda não abriu a loja deste lugar.')).toBeTruthy()
+  })
+
+  it('vê o estoque PUBLICADO pelo mestre (não um sorteio do próprio aparelho)', async () => {
+    const { repo } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel() } })
+    renderLoja(repo)
+    fireEvent.click(await screen.findByRole('tab', { name: 'EQUIPAMENTOS' }))
+    expect(await screen.findByText('Anel Canário')).toBeTruthy()
+    expect(screen.getByText('×2')).toBeTruthy()
+    // uma só entrada (a publicação), nada rolado aqui
+    expect(screen.getAllByRole('button', { name: /^Comprar / })).toHaveLength(1)
+    await new Promise((r) => setTimeout(r, 300))
+    expect(getShopState(CANTO_ALTO_ID)).toBeNull()
+  })
+
+  it('o mestre RE-ROLA em outro aparelho → o jogador passa a ver a rolagem nova', async () => {
+    const { repo } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 2) } })
+    renderLoja(repo)
+    fireEvent.click(await screen.findByRole('tab', { name: 'EQUIPAMENTOS' }))
+    expect(await screen.findByText('×2')).toBeTruthy()
+    act(() => {
+      const live = getLiveSession()!
+      setLiveSession({ ...live, state: { ...live.state, lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-2', 4) } } })
+    })
+    expect(await screen.findByText('×4')).toBeTruthy()
+  })
+})
+
+describe('loja da MESA — mestre', () => {
+  it('sem loja publicada: PRÉVIA local; ABRIR PROS JOGADORES publica exatamente a prévia', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99)
+    const { repo, sessId } = await mesa('gm-1')
+    renderLoja(repo)
+    expect(await screen.findByText(/PRÉVIA — OS JOGADORES AINDA NÃO VEEM ESTA LOJA/)).toBeTruthy()
+    const abrir = await rolarPronto(/ABRIR PROS JOGADORES/)
+    await waitFor(() => expect(getShopState(CANTO_ALTO_ID)).not.toBeNull())
+    const previa = getShopState(CANTO_ALTO_ID)!
+    await act(async () => {
+      fireEvent.click(abrir)
+    })
+    await waitFor(async () => {
+      const pub = (await repo.findSessionById(sessId))!.state.lojas?.[CANTO_ALTO_ID]
+      expect(pub).toBeTruthy()
+      expect(pub!.pronta).toEqual(previa.pronta)
+      expect(pub!.rolagemId).toBeTruthy()
+    })
+    // a sala viva (otimista) já tem a loja → a tela sai da prévia
+    expect(getLiveSession()!.state!.lojas?.[CANTO_ALTO_ID]).toBeTruthy()
+    expect(await screen.findByText(/ABERTA PROS JOGADORES DA MESA/)).toBeTruthy()
+  })
+
+  it('RE-ROLAR loja publicada: rolagem nova (rolagemId novo) e NÃO apaga a loja de outro lugar', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99)
+    const { repo, sessId } = await mesa('gm-1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1') } })
+    // outro aparelho do mestre abriu Lilá DEPOIS que esta sala viva foi lida
+    await repo.updateSessionState(sessId, {
+      lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1'), [LILA_ID]: { ...lojaDoAnel('rol-lila'), localType: 'Pequena Cidade' } },
+    })
+    renderLoja(repo)
+    expect(await screen.findByText(/ABERTA PROS JOGADORES DA MESA/)).toBeTruthy()
+    const rerolar = await rolarPronto(/RE-ROLAR/)
+    await act(async () => {
+      fireEvent.click(rerolar)
+    })
+    await waitFor(async () => {
+      const lojas = (await repo.findSessionById(sessId))!.state.lojas!
+      expect(lojas[CANTO_ALTO_ID]!.rolagemId).not.toBe('rol-1')
+      expect(lojas[LILA_ID]?.rolagemId).toBe('rol-lila')
+    })
+  })
+
+  it('TRAVAR grava na publicação e bloqueia o RE-ROLAR', async () => {
+    const { repo, sessId } = await mesa('gm-1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1') } })
+    renderLoja(repo)
+    const rerolar = await rolarPronto(/RE-ROLAR/)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'TRAVAR' }))
+    })
+    await waitFor(async () => {
+      const pub = (await repo.findSessionById(sessId))!.state.lojas![CANTO_ALTO_ID]!
+      expect(pub.travada).toBe(true)
+      expect(pub.rolagemId).toBe('rol-1') // travar não é rolagem nova
+    })
+    await waitFor(() => expect(rerolar.disabled).toBe(true))
+  })
+})
+
+describe('fora de sessão', () => {
+  it('segue local: a loja auto-rola no aparelho', async () => {
+    renderLoja(null)
+    await waitFor(() => expect(getShopState(CANTO_ALTO_ID)).not.toBeNull(), { timeout: 4000 })
+  })
+})

@@ -46,7 +46,8 @@ import { buildShopCandidates } from '../../data/commerce-candidates'
 import {
   decrementProntaEntry,
   setShopRoll,
-  useShopState,
+  useAcoesLoja,
+  useLoja,
 } from '../../data/commerce-store'
 import { buyConsumivel, buyImplemento, buyTreasure, buyWeapon, heroOuro, type PurchaseResult } from '../../data/purchase'
 import { tipoImplementoPeloId } from '../../data/implementos'
@@ -482,6 +483,42 @@ function ModeBtn({ active, onClick, children }: { active: boolean; onClick: () =
   )
 }
 
+/** Botão de ação do GM na loja (RE-ROLAR / TRAVAR / ABRIR PROS JOGADORES) —
+ *  o estilo accent pequeno que era do RE-ROLAR. */
+function GmBtn({
+  onClick,
+  disabled,
+  pressed,
+  children,
+}: {
+  onClick: () => void
+  disabled?: boolean
+  pressed?: boolean
+  children: ReactNode
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={pressed}
+      style={{
+        fontFamily: 'var(--mono)',
+        fontSize: 8.5,
+        letterSpacing: '.04em',
+        padding: '3px 8px',
+        borderRadius: 4,
+        cursor: disabled ? 'not-allowed' : 'pointer',
+        color: pressed ? 'var(--panel)' : 'var(--accent)',
+        background: pressed ? 'var(--accent)' : 'color-mix(in srgb,var(--accent) 14%,transparent)',
+        border: '1px solid color-mix(in srgb,var(--accent) 45%,transparent)',
+        opacity: disabled ? 0.5 : 1,
+      }}
+    >
+      {children}
+    </button>
+  )
+}
+
 /** Botão de sub-aba da loja (EQUIPAMENTOS / POÇÕES). */
 function SubTabBtn({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
   return (
@@ -510,7 +547,11 @@ function SubTabBtn({ active, onClick, children }: { active: boolean; onClick: ()
 export function ComercioTab({ doc, defaultHeroId }: { doc: VaultDoc; defaultHeroId?: string }) {
   const catalog = useCatalog()
   const { mestre, disponibilidade } = useSettings()
-  const shop = useShopState(doc.id)
+  // Loja da MESA × do aparelho: o store decide (commerce-store.useLoja) — na
+  // sala viva todos veem o estoque que o mestre publicou.
+  const loja = useLoja(doc.id)
+  const shop = loja.shop
+  const acoes = useAcoesLoja(doc.id)
   const heroes = useHeroOptions()
   // Pedido do mestre (2026-09-07b): ver o comércio "o tempo todo", mesmo sem
   // estar lá — um ponto de interesse mostra a LOJA DO BAIRRO que o contém; a
@@ -600,15 +641,26 @@ export function ComercioTab({ doc, defaultHeroId }: { doc: VaultDoc; defaultHero
   const ouro = selectedHero ? heroOuro(selectedHero.entry.id, selectedHero.doc) : null
 
   // AUTO-ABRE a loja na 1ª visita (sem depender do Modo Mestre). Roda uma vez:
-  // quando `shop` passa a existir o efeito vira no-op. O GM re-rola/trava.
+  // quando `shop` passa a existir o efeito vira no-op. O GM re-rola/trava. Na
+  // MESA só o mestre rola (a prévia dele); o jogador espera o mestre abrir.
+  const autoRolar = loja.autoRolar
   useEffect(() => {
-    if (shop || !localType || !built) return
+    if (shop || !autoRolar || !localType || !built) return
     setShopRoll(
       doc.id,
       rollShop2(built.candidates, built.pocoes, localType, disponibilidade, DEFAULT_ENCOMENDA_MATRIX, Math.random, precoMult),
       localType,
     )
-  }, [shop, localType, built, disponibilidade, doc.id, precoMult])
+  }, [shop, autoRolar, localType, built, disponibilidade, doc.id, precoMult])
+  const [gravando, setGravando] = useState(false)
+  /** Ação da loja que pode ir ao servidor: trava os botões e mostra o erro. */
+  const executar = (acao: () => Promise<void>, falha: string) => {
+    setAviso(null)
+    setGravando(true)
+    acao()
+      .catch((err: unknown) => setAviso(`${falha}: ${err instanceof Error ? err.message : String(err)}`))
+      .finally(() => setGravando(false))
+  }
 
   // Locais sem regra de disponibilidade (Ponto de Interesse/Região/Nação) não
   // têm loja de tesouros — mostra o empty state honesto, com os RÓTULOS do
@@ -668,12 +720,8 @@ export function ComercioTab({ doc, defaultHeroId }: { doc: VaultDoc; defaultHero
 
   const doRoll = () => {
     if (!built) return
-    setShopRoll(
-      doc.id,
-      rollShop2(built.candidates, built.pocoes, localType, disponibilidade, DEFAULT_ENCOMENDA_MATRIX, Math.random, precoMult),
-      localType,
-    )
-    setAviso(null)
+    const rolled = rollShop2(built.candidates, built.pocoes, localType, disponibilidade, DEFAULT_ENCOMENDA_MATRIX, Math.random, precoMult)
+    executar(() => acoes.rolar(rolled, localType), 'não deu pra rolar a loja')
   }
 
   const comprar = (entry: ProntaEntry) => {
@@ -784,25 +832,26 @@ export function ComercioTab({ doc, defaultHeroId }: { doc: VaultDoc; defaultHero
           esquerda; PRONTA/ENCOMENDA à direita. Sem cabeçalho de loja/herói/saldo
           (o tipo já está no topo; as moedas ficam na topbar). Jogador não vê nada. */}
       {mestre ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button
-            onClick={doRoll}
-            disabled={!built}
-            style={{
-              fontFamily: 'var(--mono)',
-              fontSize: 8.5,
-              letterSpacing: '.04em',
-              padding: '3px 8px',
-              borderRadius: 4,
-              cursor: built ? 'pointer' : 'not-allowed',
-              color: 'var(--accent)',
-              background: 'color-mix(in srgb,var(--accent) 14%,transparent)',
-              border: '1px solid color-mix(in srgb,var(--accent) 45%,transparent)',
-              opacity: built ? 1 : 0.5,
-            }}
-          >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+          <GmBtn onClick={doRoll} disabled={!built || gravando || !!shop?.travada}>
             {shop ? 'RE-ROLAR' : 'ROLAR'}
-          </button>
+          </GmBtn>
+          {/* TRAVAR (E): fixa a rolagem — RE-ROLAR fica bloqueado até destravar. */}
+          {shop ? (
+            <GmBtn
+              onClick={() => executar(() => acoes.travar(!shop.travada), 'não deu pra travar a loja')}
+              disabled={gravando}
+              pressed={shop.travada}
+            >
+              {shop.travada ? 'DESTRAVAR' : 'TRAVAR'}
+            </GmBtn>
+          ) : null}
+          {/* MESA: a prévia do mestre só vira a loja dos jogadores quando ele abre. */}
+          {loja.previa ? (
+            <GmBtn onClick={() => executar(() => acoes.abrirNaMesa(), 'não deu pra abrir a loja na mesa')} disabled={!shop || gravando}>
+              ABRIR PROS JOGADORES
+            </GmBtn>
+          ) : null}
           <span style={{ flex: 1 }} />
           {shop && subTab !== 'pocoes' ? (
             <>
@@ -810,6 +859,11 @@ export function ComercioTab({ doc, defaultHeroId }: { doc: VaultDoc; defaultHero
               <ModeBtn active={effMode === 'encomenda'} onClick={() => setMode('encomenda')}>ENCOMENDA</ModeBtn>
             </>
           ) : null}
+        </div>
+      ) : null}
+      {mestre && loja.fonte === 'mesa' ? (
+        <div data-loja-mesa={loja.publicada ? 'aberta' : 'previa'} style={{ fontFamily: 'var(--mono)', fontSize: 10, letterSpacing: '.1em', color: 'var(--muted)' }}>
+          {loja.publicada ? '// ABERTA PROS JOGADORES DA MESA' : '// PRÉVIA — OS JOGADORES AINDA NÃO VEEM ESTA LOJA'}
         </div>
       ) : null}
 

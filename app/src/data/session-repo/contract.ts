@@ -8,6 +8,7 @@
 // shape persistido (jsonb livre).
 import type { GroupState } from '../group-store' // extensão do app (#5, não vem do sync)
 import type { WorldId } from '../world'
+import type { EncomendaEntry, LocalType, ProntaEntry } from '../commerce' // extensão do app (lojas da mesa)
 
 /* ── snapshot.ts ─────────────────────────────────────────────────────── */
 
@@ -296,6 +297,27 @@ export interface SessionState {
    *  sessão). Só o mestre escreve (updateSessionState, RLS gm-only); a ação
    *  relê o state antes de gravar (mural-actions). */
   mural?: MuralItem[]
+  /** LOJAS DA MESA (2026-12): o estoque que o MESTRE abriu pra cada lugar
+   *  (id do doc de Localização → loja). Antes cada aparelho rolava a sua (só
+   *  no localStorage) e o jogador via um sorteio diferente do do mestre. Só o
+   *  mestre escreve (updateSessionState, RLS gm-only) e o patch é por chave de
+   *  topo → a ação relê o mapa no servidor e grava o mapa INTEIRO
+   *  (commerce-store.publicarLoja). Compra de jogador NÃO entra aqui: fica no
+   *  state do personagem dele (CharacterState.comprasLoja). */
+  lojas?: Record<string, LojaPublicada>
+}
+
+/** Loja que o mestre publicou na mesa — o ShopState (commerce-store) mais a
+ *  identidade da ROLAGEM: re-rolar troca o `rolagemId` e as compras dos
+ *  jogadores feitas na rolagem anterior deixam de abater o estoque. */
+export interface LojaPublicada {
+  pronta: ProntaEntry[]
+  encomenda: EncomendaEntry[]
+  travada: boolean
+  localType: LocalType | null
+  rolagemId: string
+  /** ISO de quando esta rolagem foi publicada. */
+  em: string
 }
 
 export interface Session {
