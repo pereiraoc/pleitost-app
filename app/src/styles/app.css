@@ -3273,3 +3273,71 @@ details.av-registro > .av-registro-head .ctx-acc-title {
   border-color: #43a06a;
   transition: none;
 }
+
+/* AVISO DO MURAL (2026-12): faixa discreta ABAIXO da topbar (56px) — nunca
+   cobre os controles dela; fica sob o z-index da topbar (70). */
+.aviso-mural {
+  position: fixed;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 65;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 12px;
+  background: var(--panel);
+  border: 1px solid var(--accent);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+}
+.aviso-mural-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aviso-mural-ver {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--panel);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+}
+.aviso-mural-x {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+/* selo de não-vistos no botão SESSÃO do painel direito */
+.sidebar-right-tabs .srt .srt-novo {
+  display: inline-block;
+  margin-left: 6px;
+  min-width: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 9px;
+  letter-spacing: 0;
+}
+.sidebar-right-tabs .srt.active .srt-novo {
+  background: var(--panel);
+  color: var(--accent);
+}

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { AvisoMural } from './AvisoMural'
 import { CONTEXTS, useTheme } from '../../theme'
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useWorld, WORLD_BRAND } from '../../data/world'
@@ -458,6 +459,13 @@ export function AppShell() {
           soDetalhes={emWizard}
         />
       </div>
+      <AvisoMural
+        onVer={() => {
+          setDrawerOpen(false)
+          setRightOpen(true)
+          setRightCollapsed(false)
+        }}
+      />
       <PwaUpdateToast />
       </div>
     </DetailProvider>

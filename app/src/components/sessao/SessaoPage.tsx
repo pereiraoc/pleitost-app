@@ -91,6 +91,7 @@ import { StatsLinha } from './StatsLinha'
 import { Lightbox } from '../Lightbox'
 import { MuralPanel } from './MuralPanel'
 import { useMuralNovos } from '../../data/mural-vistos'
+import { consumirAbaPedida, useAbaPedida, usePainelVisivel } from '../../data/painel-sessao'
 import { retratoCover } from '../retrato'
 
 // SESS_TABS / SESS_SEL_TABS — verbatim do script do design.
@@ -144,7 +145,7 @@ function ZoomImg({ src, alt, style }: { src: string; alt?: string; style?: CSSPr
           setOpen(true)
         }}
       />
-      {open ? <Lightbox src={src} alt={alt} onClose={() => setOpen(false)} /> : null}
+      {open ? <Lightbox src={src} alt={alt} onClose={() => setOpen(false)} mural={alt ? { legenda: alt } : undefined} /> : null}
     </>
   )
 }
@@ -3297,7 +3298,15 @@ export function SessaoPage(): ReactNode {
   const muralSessao = useLiveSelector((l) => l?.sessionId ?? null)
   const mural = useLiveSelector((l) => l?.state?.mural)
   const { roleMestre } = useIsSessionMestre()
-  const muralNovos = useMuralNovos(muralSessao, mural, !!active && tab === 'mural')
+  const painelVisivel = usePainelVisivel()
+  const muralNovos = useMuralNovos(muralSessao, mural, !!active && tab === 'mural' && painelVisivel)
+  // aba pedida de fora (aviso do mural → VER → MURAL)
+  const abaPedida = useAbaPedida()
+  useEffect(() => {
+    if (!abaPedida || !active) return
+    if (SESS_TABS.some((t) => t.id === abaPedida)) setTab(abaPedida)
+    consumirAbaPedida()
+  }, [abaPedida, active])
 
   // Feedback do mestre: FORA de sessão não tem barra de abas — o header
   // "// LISTA DE SESSÕES" já vive no ListaPanel; a aba única só duplicava.

@@ -8,6 +8,10 @@ import { useDetail } from '../../data/detail-context'
 import type { FormulaCtx } from '../../interativa/formulas'
 import { DocView } from '../compendium/DocPage'
 import { LiveSessionBridge, SessaoPage } from '../sessao/SessaoPage'
+import { useIsSessionMestre } from '../../data/session-mestre'
+import { useLiveSelector } from '../../data/session-repo/live-session'
+import { useMuralNovos } from '../../data/mural-vistos'
+import { consumirFocarSessao, setPainelVisivel, useFocarSessao } from '../../data/painel-sessao'
 import { LocalDetail } from '../detail/LocalDetail'
 import { ResumoDetail, ResumoSessaoDetail } from '../detail/ResumoDetail'
 import { CommerceDetail } from '../detail/CommerceDetail'
@@ -79,6 +83,28 @@ export function RightSidebar({
   const detail = useDetail()
   const [tabState, setTab] = useState<'sessao' | 'detalhes'>('sessao')
   const tab = soDetalhes ? 'detalhes' : tabState
+  // pedido de fora (aviso do mural → "VER"): foca a face SESSÃO; a SessaoPage
+  // consome o pedido de aba (MURAL) quando monta/atualiza.
+  const focarSessao = useFocarSessao()
+  useEffect(() => {
+    if (!focarSessao) return
+    setTab('sessao')
+    consumirFocarSessao()
+  }, [focarSessao])
+  // o painel só conta como "olhando" se visível: desktop = não colapsado;
+  // mobile (<820) = drawer aberto. O mural só vira VISTO nesse caso.
+  useEffect(() => {
+    const calc = () => setPainelVisivel(window.innerWidth >= 820 ? !collapsed : drawerOpen)
+    calc()
+    window.addEventListener('resize', calc)
+    return () => window.removeEventListener('resize', calc)
+  }, [collapsed, drawerOpen])
+  // selo de NÃO-VISTOS no botão SESSÃO (só pra quem recebe; mesma fonte da aba MURAL)
+  const muralSessao = useLiveSelector((l) => l?.sessionId ?? null)
+  const muralItens = useLiveSelector((l) => l?.state?.mural)
+  const { roleMestre } = useIsSessionMestre()
+  const muralNovos = useMuralNovos(muralSessao, muralItens, false)
+  const seloMural = !roleMestre && muralSessao ? muralNovos : 0
   const targetKey = detail?.target ? `${detail.target.kind}:${detail.target.id}` : null
   // algo abriu nos detalhes → foca a face DETALHES (e abre o drawer no mobile)
   useEffect(() => {
@@ -112,6 +138,11 @@ export function RightSidebar({
             onClick={() => setTab('sessao')}
           >
             SESSÃO
+            {seloMural > 0 ? (
+              <span className="srt-novo" data-srt-novo="" title={`${seloMural} imagem(ns) nova(s) no mural`}>
+                {seloMural}
+              </span>
+            ) : null}
           </button>
         )}
         <button
