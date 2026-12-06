@@ -38,6 +38,9 @@ export interface ShopState {
   travada: boolean
   /** Tipo de local efetivo usado na rolagem (subcategoria ou "Iluminada"). */
   localType: LocalType | null
+  /** Só no aparelho do MESTRE: rolagem da mesa que este cache espelha — a
+   *  ENCOMENDA não vai pro state da sessão, fica aqui (ver publicarLoja). */
+  rolagemId?: string
 }
 
 const STORE_PREFIX = 'pleitost.commerce.'
@@ -90,6 +93,7 @@ export function getShopState(locationId: string): ShopState | null {
       encomenda: Array.isArray(parsed.encomenda) ? (parsed.encomenda as EncomendaEntry[]) : [],
       travada: parsed.travada === true,
       localType: (parsed.localType ?? null) as LocalType | null,
+      ...(typeof parsed.rolagemId === 'string' ? { rolagemId: parsed.rolagemId } : {}),
     }
     memory.set(locationId, state)
     return state
@@ -214,7 +218,11 @@ export function vistaDaLoja(p: {
 }): LojaVista {
   if (!p.emMesa) return { shop: p.local, fonte: 'local', publicada: false, previa: false, autoRolar: true }
   if (p.publicada) {
-    return { shop: estoqueEfetivo(p.publicada, p.compras ?? []), fonte: 'mesa', publicada: true, previa: false, autoRolar: false }
+    const shop = estoqueEfetivo(p.publicada, p.compras ?? [])
+    // a ENCOMENDA (referência só do mestre) não viaja na mesa: o aparelho do
+    // mestre a guarda junto com a rolagem que publicou
+    if (p.mestre && p.local?.rolagemId === p.publicada.rolagemId) shop.encomenda = p.local.encomenda
+    return { shop, fonte: 'mesa', publicada: true, previa: false, autoRolar: false }
   }
   if (p.mestre) return { shop: p.local, fonte: 'mesa', publicada: false, previa: true, autoRolar: true }
   return { shop: null, fonte: 'mesa', publicada: false, previa: false, autoRolar: false }
@@ -259,14 +267,19 @@ function novaRolagemId(): string {
 /** Grava a loja de UM lugar na mesa (só o mestre — RLS gm-only). O patch do
  *  state é por chave de topo: `lojas` vai INTEIRO, então relê o mapa no
  *  servidor antes (outro aparelho do mestre pode ter aberto outra loja depois
- *  que esta sala viva foi lida) e troca só esta chave. Sala viva otimista; o
- *  aparelho do mestre guarda a mesma loja no cache local (continua vendo a
- *  última rolagem fora da sessão). */
+ *  que esta sala viva foi lida) e troca só esta chave. Sala viva otimista.
+ *  PESO (sessions.state é reescrito a cada escrita de qualquer chave e baixado
+ *  por todo cliente a cada evento — docs/armazenamento-supabase.md): só a
+ *  PRONTA ENTREGA vai pra mesa (o que os jogadores veem e compram); a
+ *  ENCOMENDA (~60% da loja de uma Capital, referência só do mestre) fica no
+ *  cache local do aparelho do mestre, junto com o rolagemId — `encomenda` é a
+ *  da rolagem nova; ausente = mantém a do cache se for a mesma rolagem. */
 export async function publicarLoja(
   repo: SessionRepo,
   live: LiveSession,
   locationId: string,
   loja: LojaPublicada,
+  encomenda?: EncomendaEntry[],
 ): Promise<void> {
   let base = live.state?.lojas ?? {}
   try {
@@ -275,11 +288,19 @@ export async function publicarLoja(
   } catch {
     /* servidor fora — o update abaixo decide (e falha visível) */
   }
-  const lojas = { ...base, [locationId]: loja }
+  const { encomenda: _naoVaiPraMesa, ...publicada } = loja
+  const lojas = { ...base, [locationId]: publicada }
   await repo.updateSessionState(live.sessionId, { lojas })
   const atual = getLiveSession()?.sessionId === live.sessionId ? getLiveSession()! : live
   setLiveSession({ ...atual, state: { ...(atual.state ?? {}), lojas } })
-  persist(locationId, shopDaPublicacao(loja))
+  const cache = getShopState(locationId)
+  persist(locationId, {
+    pronta: publicada.pronta,
+    encomenda: encomenda ?? (cache?.rolagemId === publicada.rolagemId ? cache.encomenda : []),
+    travada: publicada.travada === true,
+    localType: publicada.localType ?? null,
+    rolagemId: publicada.rolagemId,
+  })
 }
 
 /** Ações da loja de um lugar — cada uma decide AQUI se é do aparelho ou da
@@ -351,11 +372,19 @@ export function acoesDaLoja(
     if (!m) throw new Error('a loja só abre pros jogadores com a sessão conectada')
     const previa = getShopState(locationId)
     if (!previa) throw new Error('role a loja antes de abrir')
-    await publicarLoja(m.repo, m.live, locationId, {
-      ...previa,
-      rolagemId: novaRolagemId(),
-      em: new Date().toISOString(),
-    })
+    await publicarLoja(
+      m.repo,
+      m.live,
+      locationId,
+      {
+        pronta: previa.pronta,
+        travada: previa.travada,
+        localType: previa.localType,
+        rolagemId: novaRolagemId(),
+        em: new Date().toISOString(),
+      },
+      previa.encomenda,
+    )
   }
   return {
     async comprar(entry, heroiId, efetuar) {
@@ -414,14 +443,13 @@ export function acoesDaLoja(
     async rolar(rolled, localType) {
       const m = mesa()
       if (m) {
-        await publicarLoja(m.repo, m.live, locationId, {
-          pronta: rolled.pronta,
-          encomenda: rolled.encomenda,
-          travada: false,
-          localType,
-          rolagemId: novaRolagemId(),
-          em: new Date().toISOString(),
-        })
+        await publicarLoja(
+          m.repo,
+          m.live,
+          locationId,
+          { pronta: rolled.pronta, travada: false, localType, rolagemId: novaRolagemId(), em: new Date().toISOString() },
+          rolled.encomenda,
+        )
         return
       }
       setShopRoll(locationId, rolled, localType)

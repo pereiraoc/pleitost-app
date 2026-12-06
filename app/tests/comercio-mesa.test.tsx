@@ -180,6 +180,27 @@ describe('loja da MESA — mestre', () => {
     expect(await screen.findByText(/ABERTA PROS JOGADORES DA MESA/)).toBeTruthy()
   })
 
+  it('a ENCOMENDA não vai pro state da sessão (peso): fica no aparelho do mestre e ele segue vendo', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.01) // rng baixo: encomenda farta
+    const { repo, sessId } = await mesa('gm-1')
+    renderLoja(repo)
+    const abrir = await rolarPronto(/ABRIR PROS JOGADORES/)
+    await waitFor(() => expect(getShopState(CANTO_ALTO_ID)?.encomenda.length ?? 0).toBeGreaterThan(0))
+    const nEncomenda = getShopState(CANTO_ALTO_ID)!.encomenda.length
+    await act(async () => {
+      fireEvent.click(abrir)
+    })
+    await screen.findByText(/ABERTA PROS JOGADORES DA MESA/)
+    const pub = (await repo.findSessionById(sessId))!.state.lojas![CANTO_ALTO_ID]!
+    expect(pub.encomenda).toBeUndefined()
+    expect(getShopState(CANTO_ALTO_ID)!.rolagemId).toBe(pub.rolagemId)
+    fireEvent.click(screen.getByRole('button', { name: 'ENCOMENDA' }))
+    // a aba ativa (ARMAS) mostra a parte dela da encomenda do cache — não zero
+    const rotulo = (await screen.findByText(/DISPONÍVEL POR ENCOMENDA · \d+/)).textContent!
+    expect(Number(rotulo.split('·')[1])).toBeGreaterThan(0)
+    expect(nEncomenda).toBeGreaterThan(0)
+  })
+
   it('RE-ROLAR na PRÉVIA é gesto explícito do mestre: publica a rolagem nova na mesa', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.99)
     const { repo, sessId } = await mesa('gm-1')

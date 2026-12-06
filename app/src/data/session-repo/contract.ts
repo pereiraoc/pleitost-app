@@ -349,7 +349,9 @@ export interface SessionState {
  *  jogadores feitas na rolagem anterior deixam de abater o estoque. */
 export interface LojaPublicada {
   pronta: ProntaEntry[]
-  encomenda: EncomendaEntry[]
+  /** NÃO vai pra mesa (só o mestre vê; fica no aparelho dele — peso do
+   *  sessions.state). Opcional pra ler qualquer forma. */
+  encomenda?: EncomendaEntry[]
   travada: boolean
   localType: LocalType | null
   rolagemId: string
