@@ -20,11 +20,14 @@ import {
   type SessionRealtime,
   type SessionRepo,
   MuralBucketAusenteError,
+  DiarioIndisponivelError,
+  type DiarioEntrada,
   SessionEncounterAlreadyActiveError,
   SessionEncounterNotFoundError,
   muralJaTem,
   type MuralItem,
 } from './contract'
+import { entradaParaGravar, upsertEntrada, validarDiarioEntrada } from './diario'
 
 type Row = Record<string, unknown>
 
@@ -270,6 +273,8 @@ export class SupabaseSessionRepo implements SessionRepo, SessionRealtime {
       | 'session_state_patch'
       | 'session_mural_add'
       | 'session_mural_remove'
+      | 'session_diario_upsert'
+      | 'session_diario_remove'
       | 'session_inventario_set'
       | 'session_inventario_tirar'
       | 'session_join_by_code',
@@ -350,6 +355,48 @@ export class SupabaseSessionRepo implements SessionRepo, SessionRealtime {
     if (!atual || !item) return null
     await this.gravarStateInteiro(sessionId, { ...atual.state, mural: atual.state.mural!.filter((m) => m.id !== id) }, 'muralRemove')
     return item
+  }
+  /** DIÁRIO (supabase/session-diario.sql): upsert por entrada, membro ou mestre.
+   *  Sem a função (PGRST202): o MESTRE cai no read-merge-write (a RLS do state é
+   *  gm-only; o `.select()` detecta o UPDATE descartado em silêncio e vira
+   *  DiarioIndisponivelError pro membro). */
+  async diarioUpsert(sessionId: string, entrada: DiarioEntrada): Promise<boolean> {
+    if (this.rpcs.session_diario_upsert !== false) {
+      const { data, error } = await this.sb.rpc('session_diario_upsert', { p_session_id: sessionId, p_entrada: entradaParaGravar(entrada) })
+      if (!error) {
+        this.rpcs.session_diario_upsert = true
+        return data === true
+      }
+      if (!rpcAusente(error)) fail('diarioUpsert(rpc)', error)
+      this.rpcs.session_diario_upsert = false
+    }
+    if (validarDiarioEntrada(entrada)) return false
+    const atual = await this.findSessionById(sessionId)
+    if (!atual) return false
+    const existente = atual.state.diario?.find((e) => e.id === entrada.id)
+    const nova: DiarioEntrada = { ...entradaParaGravar(entrada), criadoEm: existente?.criadoEm ?? entrada.criadoEm, atualizadoEm: new Date().toISOString() }
+    await this.gravarDiarioInteiro(sessionId, { ...atual.state, diario: upsertEntrada(atual.state.diario, nova) }, 'diarioUpsert')
+    return true
+  }
+  async diarioRemove(sessionId: string, id: string): Promise<boolean> {
+    if (this.rpcs.session_diario_remove !== false) {
+      const { data, error } = await this.sb.rpc('session_diario_remove', { p_session_id: sessionId, p_id: id })
+      if (!error) {
+        this.rpcs.session_diario_remove = true
+        return data === true
+      }
+      if (!rpcAusente(error)) fail('diarioRemove(rpc)', error)
+      this.rpcs.session_diario_remove = false
+    }
+    const atual = await this.findSessionById(sessionId)
+    if (!atual) return false
+    await this.gravarDiarioInteiro(sessionId, { ...atual.state, diario: (atual.state.diario ?? []).filter((e) => e.id !== id) }, 'diarioRemove')
+    return true
+  }
+  private async gravarDiarioInteiro(sessionId: string, state: Session['state'], op: string): Promise<void> {
+    const { data, error } = await this.sb.from('sessions').update({ state }).eq('id', sessionId).select('id')
+    if (error) fail(op, error)
+    if (!data?.length) throw new DiarioIndisponivelError() // RLS gm-only descartou o UPDATE
   }
   async uploadMuralImagem(sessionId: string, imagem: Blob): Promise<string> {
     const caminho = `${sessionId}/${crypto.randomUUID()}.jpg`

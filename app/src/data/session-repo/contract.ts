@@ -281,6 +281,34 @@ export function muralJaTem(
   )
 }
 
+/** DIÁRIO da mesa (2026-12): uma entrada por SESSÃO DE JOGO. O número (#N) NÃO
+ *  é gravado — deriva de `data`/`criadoEm` (session-repo/diario.ts). Qualquer
+ *  membro e o mestre escrevem (RPC session_diario_upsert, por entrada). */
+export interface DiarioEntrada {
+  id: string
+  /** YYYY-MM-DD — dia de jogo (data LOCAL de quem criou, editável). */
+  data: string
+  /** texto curto (≤ DIARIO_TITULO_MAX); pode ficar vazio (a UI mostra placeholder). */
+  titulo: string
+  /** texto longo (≤ DIARIO_DESCRICAO_MAX). */
+  descricao: string
+  /** ISO de quando a entrada nasceu (desempate da numeração). */
+  criadoEm: string
+  /** ISO da última gravação (carimbada pelo servidor). */
+  atualizadoEm?: string
+}
+export const DIARIO_TITULO_MAX = 80
+export const DIARIO_DESCRICAO_MAX = 8000
+
+/** A RPC session_diario_upsert/remove ainda não existe no projeto e quem tenta
+ *  não é o mestre (a RLS do state é gm-only) — não há como gravar. */
+export class DiarioIndisponivelError extends Error {
+  constructor() {
+    super('o diário ainda não está habilitado no servidor (aplique supabase/session-diario.sql)')
+    this.name = 'DiarioIndisponivelError'
+  }
+}
+
 /** O bucket `mural` ainda não existe no projeto Supabase
  *  (supabase/storage-mural.sql não aplicado) — só imagem cifrada precisa dele. */
 export class MuralBucketAusenteError extends Error {
@@ -334,6 +362,9 @@ export interface SessionState {
    *  sessão). Só o mestre escreve (updateSessionState, RLS gm-only); a ação
    *  relê o state antes de gravar (mural-actions). */
   mural?: MuralItem[]
+  /** DIÁRIO da mesa: entradas por sessão de jogo; membros E mestre escrevem
+   *  (RPC por entrada — nunca regravar a lista inteira). */
+  diario?: DiarioEntrada[]
   /** LOJAS DA MESA (2026-12): o estoque que o MESTRE abriu pra cada lugar
    *  (id do doc de Localização → loja). Antes cada aparelho rolava a sua (só
    *  no localStorage) e o jogador via um sorteio diferente do do mestre. Só o
@@ -515,6 +546,13 @@ export interface SessionRepo {
    *  o item removido (pra apagar o objeto do Storage) ou null se não estava lá
    *  / sem permissão. */
   muralRemove(sessionId: string, id: string): Promise<MuralItem | null>
+  /** DIÁRIO: grava UMA entrada (upsert por id) ATOMICAMENTE — membro ou mestre
+   *  (RPC session_diario_upsert). `false` = recusada (forma inválida/limites/
+   *  sessão inexistente); não-membro rejeita. Sem a RPC: o mestre cai no
+   *  read-merge-write; o membro recebe DiarioIndisponivelError. */
+  diarioUpsert(sessionId: string, entrada: DiarioEntrada): Promise<boolean>
+  /** DIÁRIO: remove a entrada `id` (só o mestre). `false` = sem permissão. */
+  diarioRemove(sessionId: string, id: string): Promise<boolean>
 
   insertMember(input: {
     sessionId: string

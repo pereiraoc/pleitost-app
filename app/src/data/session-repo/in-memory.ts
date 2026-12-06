@@ -8,6 +8,8 @@ import {
   SessionEncounterAlreadyActiveError,
   SessionEncounterNotFoundError,
   muralJaTem,
+  DiarioIndisponivelError,
+  type DiarioEntrada,
   type MuralItem,
   type CharacterKind,
   type CharacterState,
@@ -28,6 +30,7 @@ import {
   type SessionRole,
   type SyncEncounterDifficulty,
 } from './contract'
+import { DIARIO_MAX_ENTRADAS, entradaParaGravar, upsertEntrada, validarDiarioEntrada } from './diario'
 
 let seq = 0
 const nextId = (prefix: string) => `${prefix}_${++seq}`
@@ -139,6 +142,40 @@ export class InMemorySessionRepo implements SessionRepo, SessionRealtime {
     sess.state = { ...sess.state, mural: sess.state.mural!.filter((m) => m.id !== id) }
     this.notify(sessionId)
     return structuredClone(item)
+  }
+  /** SÓ testes: false = a RPC session_diario_* não foi aplicada (PGRST202). */
+  diarioRpc = true
+  /** Espelha session_diario_upsert: membro ou mestre; valida forma/limites;
+   *  preserva criadoEm existente; carimba atualizadoEm. Sem a RPC, só o mestre
+   *  grava (read-merge-write sob a RLS gm-only); membro → DiarioIndisponivelError. */
+  async diarioUpsert(sessionId: string, entrada: DiarioEntrada): Promise<boolean> {
+    const sess = this.sessions.get(sessionId)
+    if (!sess) return false
+    if (!this.diarioRpc) {
+      if (this.actingUserId !== null && this.actingUserId !== sess.gmUserId) throw new DiarioIndisponivelError()
+    } else {
+      this.exigirMembro(sess, 'session_diario_upsert')
+    }
+    if (validarDiarioEntrada(entrada)) return false
+    const lista = sess.state.diario ?? []
+    const existente = lista.find((e) => e.id === entrada.id)
+    if (!existente && lista.length >= DIARIO_MAX_ENTRADAS) return false
+    const nova: DiarioEntrada = {
+      ...entradaParaGravar(entrada),
+      criadoEm: existente?.criadoEm ?? entrada.criadoEm,
+      atualizadoEm: now(),
+    }
+    sess.state = { ...sess.state, diario: upsertEntrada(lista, nova) }
+    this.notify(sessionId)
+    return true
+  }
+  async diarioRemove(sessionId: string, id: string): Promise<boolean> {
+    const sess = this.sessions.get(sessionId)
+    if (!sess) return false
+    if (this.actingUserId !== null && this.actingUserId !== sess.gmUserId) return false
+    sess.state = { ...sess.state, diario: (sess.state.diario ?? []).filter((e) => e.id !== id) }
+    this.notify(sessionId)
+    return true
   }
   async inventarioSet(sessionId: string, chave: string, item: GroupInventoryItem | null): Promise<void> {
     const sess = this.sessions.get(sessionId)

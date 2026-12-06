@@ -90,6 +90,7 @@ import { useDetail } from '../../data/detail-context'
 import { StatsLinha } from './StatsLinha'
 import { Lightbox } from '../Lightbox'
 import { MuralPanel } from './MuralPanel'
+import { DiarioPanel } from './DiarioPanel'
 import { useMuralNovos } from '../../data/mural-vistos'
 import { consumirAbaPedida, useAbaPedida, usePainelVisivel } from '../../data/painel-sessao'
 import { retratoCover } from '../retrato'
@@ -99,6 +100,8 @@ const SESS_TABS = [
   { id: 'iniciativa', label: 'INICIATIVA' },
   // MURAL (2026-10-04): imagens que o mestre mostra pros jogadores
   { id: 'mural', label: 'MURAL' },
+  // DIÁRIO (2026-12): o registro, sessão a sessão, escrito pela mesa toda
+  { id: 'diario', label: 'DIÁRIO' },
   { id: 'detalhes', label: 'DETALHES DA SESSÃO' },
 ]
 
@@ -3346,6 +3349,9 @@ export function SessaoPage(): ReactNode {
         </div>
         <div style={panelScroll}>
           <MuralPanel />
+        </div>
+        <div style={panelScroll}>
+          <DiarioPanel />
         </div>
         <div style={panelScroll}>
           <DetalhesPanel sess={active} />
