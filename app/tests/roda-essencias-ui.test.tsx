@@ -194,7 +194,8 @@ describe('Roda das Essências', () => {
     expect(estado('M:Essência Enraizante')).toBe('tem')
     expect(no('M:Essência Sísmica')!.querySelector('[data-roda-invalida]')).toBeTruthy()
     expect(no('M:Essência Mineral')).toBeNull() // não oferece Mestre de uma essência só
-    expect(estado('M:Essência do Terremoto')).toBe('semVaga') // as 2 vagas M gastas
+    // o nó da composta entra num render depois do das escolhidas: esperar por ele
+    await waitFor(() => expect(estado('M:Essência do Terremoto')).toBe('semVaga'), { timeout: 15000 }) // as 2 vagas M gastas
     fireEvent.click(no('M:Essência Sísmica')!)
     await waitFor(() => expect(fonteDe(id, 'Essência Sísmica Mestre')).toBeNull())
     await waitFor(() => expect(estado('M:Essência do Terremoto')).toBe('livre'), { timeout: 15000 })
