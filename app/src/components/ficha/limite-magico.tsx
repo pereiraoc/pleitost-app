@@ -40,7 +40,7 @@ export function itemDoLimite(r: ResultadoLimite, fonte: FonteItem, indice: numbe
 
 /** Esse item tem controle de ativo/inativo? (categoria que a regra limita) */
 export function temControleDeAtivo(item: ItemLimite | undefined): item is ItemLimite {
-  return !!item && POLITICA_POR_CATEGORIA[item.categoria] !== 'nao'
+  return !!item && item.controle
 }
 
 function linha(label: string, tone?: 'pos' | 'neg'): BreakdownPart {

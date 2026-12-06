@@ -62,6 +62,10 @@ export const POLITICA_POR_CATEGORIA: Record<ItemCategoria, PoliticaLimite> = {
   outro: 'nao',
 }
 
+/** Implemento (fundamental) só entra no limite quando traz FOCO trabalhado
+ *  (decisão do dono, 2026-12): o foco é o que o torna equipamento mágico. */
+export const IMPLEMENTO_CONTA_SOMENTE_COM_FOCO = true
+
 /** Textos dos motivos — fonte única (o call-site nunca inventa). */
 export const MOTIVO = {
   vestido: 'vestido',
@@ -73,6 +77,7 @@ export const MOTIVO = {
   artefato: 'artefato (fora do limite)',
   peca: 'peça de armadura/arma (não é equipamento mágico)',
   desconhecido: 'item sem nota na vault',
+  semFoco: 'implemento sem foco (só conta com foco)',
 } as const
 
 /** Rótulos de UI — fonte única (passam pelo reskin do mundo no render). */
@@ -101,6 +106,8 @@ export interface ItemLimite {
   indice: number
   ativo: boolean
   motivo: string
+  /** Tem botão de ativo/inativo (a regra limita este item). */
+  controle: boolean
 }
 
 export interface ResultadoLimite {
@@ -266,11 +273,16 @@ export function calcularEquipamentosMagicos(input: {
     alvo: string,
     doc: VaultDoc | undefined,
     ativo: boolean,
+    semRequisito?: string,
   ): void => {
     const categoria = doc ? itemCategoria(doc) : 'outro'
     const politica = POLITICA_POR_CATEGORIA[categoria]
-    const { conta, motivo } = motivoDe(politica, categoria, ativo, Boolean(doc))
-    ;(conta ? contam : naoContam).push({ nome, alvo, categoria, fonte, indice, ativo, motivo })
+    const base = motivoDe(politica, categoria, ativo, Boolean(doc))
+    const barrado = semRequisito !== undefined && base.conta
+    const conta = base.conta && !barrado
+    const motivo = barrado ? semRequisito : base.motivo
+    const controle = politica !== 'nao' && !barrado
+    ;(conta ? contam : naoContam).push({ nome, alvo, categoria, fonte, indice, ativo, motivo, controle })
   }
 
   // Tesouros (lista de aliases)
@@ -292,7 +304,15 @@ export function calcularEquipamentosMagicos(input: {
       // foco de ficha antiga ainda sem implemento: conta pelo doc do foco
       const rotulo = !nome ? foco : foco ? `${nome} ${foco.replace(/^Foco\s+/i, '')}` : nome
       const ref = nome ? row['Nome'] : row['Propriedade']
-      empurra('implemento', i, rotulo, wikiTarget(ref), docDe(ref), row['Inativo'] !== true)
+      empurra(
+        'implemento',
+        i,
+        rotulo,
+        wikiTarget(ref),
+        docDe(ref),
+        row['Inativo'] !== true,
+        IMPLEMENTO_CONTA_SOMENTE_COM_FOCO && !foco ? MOTIVO.semFoco : undefined,
+      )
     })
   }
 

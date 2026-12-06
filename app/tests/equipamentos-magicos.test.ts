@@ -77,6 +77,24 @@ describe('o que conta (categoria vem da taxonomia da vault)', () => {
     expect(nao['Item Que Não Existe']).toBe(MOTIVO.desconhecido)
   })
 
+  it('implemento: COM foco conta 1; SEM foco não conta (motivo no tooltip)', () => {
+    const com = calc({ Implementos: [{ Nome: '[[Broche Artístico]]', Propriedade: '[[Foco da Repetição]]', Categoria: '[[Adepto]]' }] })
+    expect(com.contam).toHaveLength(1)
+    expect(com.contam[0]!.controle).toBe(true)
+    const sem = calc({ Implementos: [{ Nome: '[[Broche Artístico]]', Propriedade: '', Categoria: '[[Adepto]]' }] })
+    expect(sem.contam).toHaveLength(0)
+    expect(sem.naoContam).toEqual([expect.objectContaining({ motivo: MOTIVO.semFoco, controle: false })])
+  })
+
+  it('imbuições passivas (Aço Solar) contam; obra-prima não', () => {
+    const r = calc({
+      Armas: { Lista: [{ Nome: '[[Espada Longa]]', Propriedade: '[[Imbuição de Aço Solar]]' }] },
+      Armadura: { Nome: '[[Armadura Leve]]', Propriedade: '[[Armadura Obra-prima]]' },
+    })
+    expect(r.contam.map((x) => x.categoria)).toEqual(['imbuicao'])
+    expect(r.naoContam).toHaveLength(0)
+  })
+
   it('excesso = quantos acima do limite', () => {
     const t = (n: string) => `[[${n}|${n} (Adepto)]]`
     const r = calc({ Tesouros: ['Anel Canário', 'Anel Mensageiro', 'Brasão Tático', 'Capa Discreta', 'Cinto dos Ermos'].map(t) }, 1, 0)
