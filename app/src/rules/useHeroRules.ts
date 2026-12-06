@@ -9,7 +9,7 @@ import { localDocByBasename, useLocalStoreVersion } from '../data/local-entities
 import type { Catalog } from '../data/catalog'
 import type { VaultDoc } from '../data/types'
 import { rulesModelFromFm, type RulesModel } from './rules-model'
-import { migrarEssenciasParaSlots } from './essencia-slots'
+import { migrarFichaLegada } from './renomes-vault'
 import { migrarFocosDoCatalogo } from '../data/implementos'
 import { extractHeroRules, ruleModelKey, type DocResolver, type HeroRulesResult } from './extract'
 import { wikilinkBasename } from './rule-applier'
@@ -43,7 +43,7 @@ export async function projectHeroRules(
   load: (id: string) => Promise<VaultDoc>,
   transientPicks?: Record<string, string>,
 ): Promise<{ model: RulesModel; projection: HeroProjection }> {
-  fm = migrarFocosDoCatalogo(migrarEssenciasParaSlots(fm), catalog)
+  fm = migrarFocosDoCatalogo(migrarFichaLegada(fm), catalog)
   const model = rulesModelFromFm(fm)
   const result = await extractHeroRules(model, catalogDocResolver(catalog, load), transientPicks)
   return { model, projection: buildHeroProjection(model, result, catalog, fm) }
@@ -60,7 +60,7 @@ export async function projectHeroRules(
 export function useHeroRules(fmBruto: Record<string, unknown>): HeroProjection | undefined {
   const catalog = useCatalog()
   // Ficha de antes das essências por slot (escolha → Slot.X): idempotente.
-  const fm = useMemo(() => migrarFocosDoCatalogo(migrarEssenciasParaSlots(fmBruto), catalog), [fmBruto, catalog])
+  const fm = useMemo(() => migrarFocosDoCatalogo(migrarFichaLegada(fmBruto), catalog), [fmBruto, catalog])
 
   // RulesModel do fm atual — barato, mas referência nova a cada edit (o fm é
   // recriado a cada tecla). Só lê campos que a avaliação de regra usa.

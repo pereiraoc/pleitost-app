@@ -10,7 +10,8 @@
 import type { Catalog } from '../data/catalog'
 import type { VaultDoc } from '../data/types'
 import { projectHeroRules } from './useHeroRules'
-import { ehEssencia, ehMenor, migrarEssenciasParaSlots } from './essencia-slots'
+import { ehEssencia, ehMenor } from './essencia-slots'
+import { migrarFichaLegada } from './renomes-vault'
 import type { ChoiceDescriptor } from './resolve-choices'
 import { addTecnicaToLista } from './apply-tecnica-edit'
 import { addMagiaToEscola } from './apply-magia-edit'
@@ -265,10 +266,20 @@ class SlotPools {
    *  (registro deslocado de versões antigas), NÃO consome nada — roubar o
    *  slot de outro nível travava os botões de N8/N9 sem explicação. */
   takeAt(rank: 'B' | 'A' | 'E' | 'M', nivel: number): boolean {
-    const pool = this.pools[rank]!
-    const exato = pool.indexOf(nivel)
-    if (exato !== -1) pool.splice(exato, 1)
-    return exato !== -1
+    // Mesma fungibilidade descendente do take(): sem slot do PRÓPRIO rank no
+    // nível, um slot de rank ACIMA naquele nível cobre (B cobre-se com E, E
+    // com M…). Sem isso a atribuição (take, earliest-fit) colocava o gasto
+    // num slot de rank maior e o heal (takeAt) não o enxergava — "corrigia"
+    // pro N1 e o rebuild reescrevia: escrita a cada abertura da aba.
+    for (const r of RANKS_BAEM.slice(RANKS_BAEM.indexOf(rank))) {
+      const pool = this.pools[r]!
+      const exato = pool.indexOf(nivel)
+      if (exato !== -1) {
+        pool.splice(exato, 1)
+        return true
+      }
+    }
+    return false
   }
 }
 
@@ -502,7 +513,7 @@ export async function buildLevelTimeline(
   load: (id: string) => Promise<VaultDoc>,
   nivelMax = NIVEL_MAX_PLANEJAMENTO,
 ): Promise<LevelCard[]> {
-  fm = migrarEssenciasParaSlots(fm)
+  fm = migrarFichaLegada(fm)
   interface Snap {
     derived: Fm
     choices: ChoiceDescriptor[]

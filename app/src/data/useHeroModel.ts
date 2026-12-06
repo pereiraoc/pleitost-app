@@ -24,7 +24,7 @@ import {
   setLocalEntitySession,
   useLocalStoreVersion,
 } from './local-entities'
-import { migrarEssenciasParaSlots } from '../rules/essencia-slots'
+import { migrarFichaLegada } from '../rules/renomes-vault'
 import { migrarFocosDoCatalogo } from './implementos'
 import { useCatalogOpcional } from './CatalogContext'
 
@@ -85,7 +85,7 @@ function extrasList(edits: HeroEdits, key: 'armas' | 'tesouros'): string[] {
 function useLocalHeroModel(heroId: string, localVersion: number): HeroModel {
   const catalog = useCatalogOpcional()
   return useMemo<HeroModel>(() => {
-    const base = migrarEssenciasParaSlots((getLocalDoc(heroId)?.frontmatter ?? {}) as Record<string, unknown>)
+    const base = migrarFichaLegada((getLocalDoc(heroId)?.frontmatter ?? {}) as Record<string, unknown>)
     const fm = migrarFocosDoCatalogo(base, catalog)
     const par = (pairs: Array<[string, unknown]>) => comParDosFocos(pairs, fm, fm !== base)
     const setLocal = (path: string, value: unknown) => {
@@ -145,7 +145,7 @@ export function useHeroModel(doc: VaultDoc, origem: string): HeroModel {
   // Foco solto (antes de "Focos as Imbuição") → implemento com foco.
   const catalog = useCatalogOpcional()
   const { fm, focosPendentes } = useMemo(() => {
-    const base = migrarEssenciasParaSlots(applyFmEdits((doc.frontmatter ?? {}) as Record<string, unknown>, edits.fm))
+    const base = migrarFichaLegada(applyFmEdits((doc.frontmatter ?? {}) as Record<string, unknown>, edits.fm))
     const migrado = migrarFocosDoCatalogo(base, catalog)
     return { fm: migrado, focosPendentes: migrado !== base }
   }, [doc, edits, catalog])
