@@ -6,11 +6,14 @@ import { useDoc } from '../../data/useDoc'
 import { reskinName } from '../../data/reskin'
 import { useDetail } from '../../data/detail-context'
 import { localTypeOfDoc } from '../../data/commerce'
+import { COMERCIO_DISABLED_NOTE, useComercioLiberado } from '../../data/comercio-gate'
 import { InlineFieldValue } from '../compendium/InlineFieldValue'
 
 export function LocalDetail({ id }: { id: string }) {
   const { doc } = useDoc(id)
   const detail = useDetail()
+  // mesmo gate da ficha de Localização (antes o "Ver comércio" furava)
+  const liberado = useComercioLiberado(id)
   if (!doc) return <div className="loading">Carregando…</div>
 
   const tipo = typeof doc.subtype === 'string' && doc.subtype.trim() ? doc.subtype : ''
@@ -57,7 +60,9 @@ export function LocalDetail({ id }: { id: string }) {
           <button
             data-ver-comercio=""
             className="local-action accent"
-            onClick={() => detail?.open({ kind: 'comercio', id })}
+            disabled={!liberado}
+            title={liberado ? undefined : COMERCIO_DISABLED_NOTE}
+            onClick={() => liberado && detail?.open({ kind: 'comercio', id })}
           >
             💍 Ver comércio
           </button>

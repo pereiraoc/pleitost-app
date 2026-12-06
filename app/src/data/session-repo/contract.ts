@@ -252,6 +252,12 @@ export type GroupInventoryItem = GroupInvArma | GroupInvGear | GroupInvTesouro |
  *  `target` fica junto só pra deduplicar). */
 export interface MuralItem {
   id: string
+  /** Discriminante (2026-12): ausente = IMAGEM (todos os itens antigos);
+   *  'loja' = a LOJA de um lugar que o mestre mostrou aos jogadores (`docId`)
+   *  — o estoque é o publicado em SessionState.lojas. */
+  tipo?: 'loja'
+  /** tipo 'loja': id do doc de Localização dono da loja. */
+  docId?: string
   target?: string
   url?: string
   legenda?: string

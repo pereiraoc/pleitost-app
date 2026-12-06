@@ -30,7 +30,7 @@ import {
 } from '../../data/local-entities'
 import { armaEhMercadoria } from '../ficha/registry'
 import { useSettings } from '../../settings'
-import { podeComerciar, useGroupStoreVersion } from '../../data/group-store'
+import { COMERCIO_DISABLED_NOTE, useComercioLiberado } from '../../data/comercio-gate'
 import {
   matrizDoContexto,
   TIER_COLUNA,
@@ -475,6 +475,16 @@ function ModeBtn({ active, onClick, children }: { active: boolean; onClick: () =
     >
       {children}
     </button>
+  )
+}
+
+/** Loja fora do alcance (gate do comércio) — pra quem abre a loja por fora da
+ *  ficha (sidebar DETALHES). O motivo é o mesmo title da aba desabilitada. */
+export function ComercioFechado() {
+  return (
+    <div data-comercio-fechado="">
+      <EmptyPanel note={COMERCIO_DISABLED_NOTE}>{'// COMÉRCIO FECHADO'}</EmptyPanel>
+    </div>
   )
 }
 
@@ -1057,9 +1067,6 @@ export function locationHasHexMap(doc: VaultDoc): boolean {
   return regionMapForDoc(doc) != null
 }
 
-const COMERCIO_DISABLED_NOTE =
-  'O comércio abre quando o grupo está PARADO neste local (parada atual da exploração). O Modo Mestre sempre pode.'
-
 const HEX_DISABLED_NOTE =
   'Hexploração só é habilitada na nota-raiz de uma região com mapa de hexcrawl configurado (por ora, Mundo Livre).'
 
@@ -1101,17 +1108,12 @@ export function LocationSheet({
   // 2026-09-10) e abria em aba nenhuma.
   const [tab, setTab] = useState<LocTab['id'] | null>(null)
   const rel = useAtlasRelations(doc)
-  // F7 (#347): gate do comércio pela parada atual — mestre sempre pode; a
-  // versão global do group-store re-renderiza quando o grupo se move. Review
-  // C3: o scan do storage (podeComerciar) roda SÓ quando a versão muda, não
-  // em todo render.
+  // F7 (#347): gate do comércio pela parada atual — fonte única no
+  // comercio-gate (mestre; grupo parado aqui pela trilha do aparelho OU da sala
+  // viva; ponto de interesse pela loja do bairro; loja mostrada no mural).
   const { mestre } = useSettings()
   const catalogBestiario = useCatalog()
-  const groupVersion = useGroupStoreVersion()
-  const podeComerciarAqui = useMemo(
-    () => mestre || podeComerciar(doc.id),
-    [mestre, doc.id, groupVersion],
-  )
+  const podeComerciarAqui = useComercioLiberado(doc.id)
   // Na sidebar de DETALHES (aberta do modo Exploração), a aba Hexploração não
   // faz sentido — já estamos na hexploração e o editor não cabe ali.
   const recursosCfg = activeContextoDef()?.recursos

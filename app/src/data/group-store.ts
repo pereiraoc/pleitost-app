@@ -39,6 +39,8 @@
 import { useSyncExternalStore } from 'react'
 import { createKeyedStoreChannel } from './store-kit'
 import { ATLAS_COL_SHIFT, ATLAS_ROW_SHIFT } from '../map/atlas-grid'
+import { cellAt, getHexMapState, type HexMapCell } from './hexmap-store'
+import { MAPA_MUNDO_ID } from './seed-hexmaps'
 
 export interface GroupHex {
   id: string
@@ -148,6 +150,25 @@ function isHex(raw: unknown): raw is GroupHex {
   )
 }
 
+/** Blob CRU de trilha (localStorage, ou o `state.exploracao` da sala viva) →
+ *  GroupState válido na grade do mundo: filtra hexes inválidos, porta a grade
+ *  antiga; regiaoAtiva/atualId só valem se forem strings válidas e o atualId
+ *  apontar um hex existente (senão cai no default = última parada). null =
+ *  blob sem `hexes`. Fonte única da hidratação e do setGroupStateFull. */
+export function normalizarGroupState(raw: unknown): GroupState | null {
+  const parsed = (raw && typeof raw === 'object' ? raw : {}) as Partial<GroupState>
+  if (!Array.isArray(parsed.hexes)) return null
+  const hexes = paraGradeMundo(parsed.hexes.filter(isHex), parsed.grade)
+  return {
+    hexes,
+    grade: 'mundo',
+    ...(typeof parsed.regiaoAtiva === 'string' ? { regiaoAtiva: parsed.regiaoAtiva } : {}),
+    ...(typeof parsed.atualId === 'string' && hexes.some((h) => h.id === parsed.atualId)
+      ? { atualId: parsed.atualId }
+      : {}),
+  }
+}
+
 function hydrate(groupId: string): GroupState {
   const cached = memory.get(groupId)
   if (cached) return cached
@@ -155,20 +176,7 @@ function hydrate(groupId: string): GroupState {
   const raw = safeGet(storageKey(groupId))
   if (raw) {
     try {
-      const parsed = JSON.parse(raw) as Partial<GroupState>
-      if (Array.isArray(parsed.hexes)) {
-        const hexes = paraGradeMundo(parsed.hexes.filter(isHex), parsed.grade)
-        state = {
-          hexes,
-          grade: 'mundo',
-          // regiaoAtiva/atualId só hidratam se forem strings válidas; atualId
-          // aponta um hex existente (senão cai no default = última parada).
-          ...(typeof parsed.regiaoAtiva === 'string' ? { regiaoAtiva: parsed.regiaoAtiva } : {}),
-          ...(typeof parsed.atualId === 'string' && hexes.some((h) => h.id === parsed.atualId)
-            ? { atualId: parsed.atualId }
-            : {}),
-        }
-      }
+      state = normalizarGroupState(JSON.parse(raw)) ?? emptyState()
     } catch {
       state = emptyState()
     }
@@ -263,20 +271,10 @@ export function groupStateJson(s: GroupState): string {
 /** Aplica um estado COMPLETO no store (sync da mesa: remoto→local). Filtra hexes
  *  inválidos, como a hidratação. */
 export function setGroupStateFull(groupId: string, next: GroupState): void {
-  const hexes = Array.isArray(next?.hexes)
-    ? paraGradeMundo(next.hexes.filter(isHex), next?.grade)
-    : []
   const carimboRemoto = (next as { updatedAt?: unknown })?.updatedAt
   commit(
     groupId,
-    {
-      hexes,
-      grade: 'mundo',
-      ...(typeof next?.regiaoAtiva === 'string' ? { regiaoAtiva: next.regiaoAtiva } : {}),
-      ...(typeof next?.atualId === 'string' && hexes.some((h) => h.id === next.atualId)
-        ? { atualId: next.atualId }
-        : {}),
-    },
+    normalizarGroupState(next) ?? normalizarGroupState({ ...(next ?? {}), hexes: [] })!,
     typeof carimboRemoto === 'string' ? carimboRemoto : undefined,
   )
 }
@@ -484,12 +482,33 @@ export function hexAtual(state: GroupState): GroupHex | null {
   return state.hexes.length ? state.hexes[state.hexes.length - 1]! : null
 }
 
-/** F7 (#347, report a751ea41): o COMÉRCIO de um local só libera quando algum
- *  GRUPO deste dispositivo está PARADO nele — hex ATUAL (hexAtual) com
- *  `localId` do doc do local. O Modo Mestre não passa por aqui (sempre pode).
- *  Varre os estados de grupo conhecidos (memória + localStorage). */
-export function podeComerciar(docId: string): boolean {
-  if (!docId) return false
+/** LUGAR de uma parada — a MESMA resolução da exploração (#214/#37): a célula
+ *  pintada no mapa do mundo (o mestre marcou o lugar no mapa:mundo) vence; sem
+ *  célula, o `localId` carimbado no próprio hex (associação manual/legado). */
+export function localIdDaParada(
+  h: Pick<GroupHex, 'col' | 'row' | 'localId'>,
+  cells: readonly HexMapCell[],
+): string | undefined {
+  return cellAt(cells as HexMapCell[], h.col, h.row)?.localId ?? h.localId
+}
+
+/** Contexto do gate do comércio além das trilhas deste aparelho. */
+export interface ContextoComercio {
+  /** Trilhas a mais (blob cru): a da SALA VIVA (`state.exploracao`, por
+   *  sessão) — chega aqui sem depender da aba GRUPO ter sincronizado. */
+  extras?: readonly unknown[]
+  /** Células do mapa do mundo; default = hexmap-store (mapa:mundo). */
+  cells?: readonly HexMapCell[]
+  /** Lugar DONO da loja que `id` mostra (ele mesmo, ou o bairro/cidade que
+   *  contém o ponto de interesse) — null = sem loja. Ausente = só o lugar exato. */
+  lojaDe?: (id: string) => string | null
+}
+
+/** Lugares onde algum grupo conhecido está PARADO agora (hex atual de cada
+ *  trilha: as do aparelho + as `extras`), resolvidos como na exploração. */
+export function locaisAtuaisDosGrupos(ctx: ContextoComercio = {}): string[] {
+  const cells = ctx.cells ?? getHexMapState(MAPA_MUNDO_ID).cells
+  const estados: GroupState[] = []
   const ids = new Set<string>(memory.keys())
   const s = storage()
   if (s) {
@@ -498,11 +517,32 @@ export function podeComerciar(docId: string): boolean {
       if (k?.startsWith(STORE_PREFIX)) ids.add(k.slice(STORE_PREFIX.length))
     }
   }
-  for (const gid of ids) {
-    const atual = hexAtual(getGroupState(gid))
-    if (atual?.localId === docId) return true
+  for (const gid of ids) estados.push(getGroupState(gid))
+  for (const raw of ctx.extras ?? []) {
+    const st = normalizarGroupState(raw)
+    if (st) estados.push(st)
   }
-  return false
+  const out = new Set<string>()
+  for (const st of estados) {
+    const atual = hexAtual(st)
+    const lid = atual ? localIdDaParada(atual, cells) : undefined
+    if (lid) out.add(lid)
+  }
+  return [...out]
+}
+
+/** F7 (#347, report a751ea41): o COMÉRCIO de um local só libera quando algum
+ *  GRUPO está PARADO nele — hex ATUAL com o lugar do doc (célula do mapa OU
+ *  hex carimbado, como a exploração resolve). Ponto de interesse sem loja
+ *  própria mostra a loja de quem o contém (`lojaDe`): libera se o grupo está
+ *  em qualquer lugar que mostra ESSA loja (o bairro ou um ponto dentro dele).
+ *  O Modo Mestre e a loja no mural não passam por aqui (comercio-gate). */
+export function podeComerciar(docId: string, ctx: ContextoComercio = {}): boolean {
+  if (!docId) return false
+  const atuais = locaisAtuaisDosGrupos(ctx)
+  if (atuais.includes(docId)) return true
+  const dono = ctx.lojaDe?.(docId)
+  return !!dono && atuais.some((id) => ctx.lojaDe!(id) === dono)
 }
 
 /** SÓ testes: zera a memória (não o localStorage) — simula reload da página. */

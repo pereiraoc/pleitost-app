@@ -91,6 +91,7 @@ import {
   hexAt,
   hexAtual,
   insertGroupHex,
+  localIdDaParada,
   moveGroupHex,
   removeGroupHex,
   setAtualHex,
@@ -184,8 +185,7 @@ function hexLabel(
   catalog: ReturnType<typeof useCatalog>,
 ): string {
   if (hex.label && hex.label.trim()) return hex.label.trim() // #85: rótulo do log
-  const cell = cellAt(hexMap, hex.col, hex.row)
-  const localId = cell?.localId ?? hex.localId
+  const localId = localIdDaParada(hex, hexMap)
   if (localId) return catalog.entryById.get(localId)?.basename ?? '—'
   return `Hex ${hex.col},${hex.row}`
 }
@@ -203,7 +203,7 @@ function currentLocalId(
   const start = atual ? hexes.findIndex((h) => h.id === atual.id) : hexes.length - 1
   for (let i = start; i >= 0; i--) {
     const h = hexes[i]!
-    const id = cellAt(hexMap, h.col, h.row)?.localId ?? h.localId
+    const id = localIdDaParada(h, hexMap)
     if (id) return id
   }
   // vistas sem doc no Atlas (vista:*) não têm página pra abrir
@@ -410,10 +410,9 @@ function hexIsParada(h: GroupHex): boolean {
 }
 
 /** Uma parada é PRINCIPAL quando o hex referencia um LUGAR nomeado (no mapa da
- *  região ou no próprio hex); senão é só um HEX (parada intermediária). */
-function paradaLocalId(h: GroupHex, hexMap: HexMapCell[]): string | undefined {
-  return cellAt(hexMap, h.col, h.row)?.localId ?? h.localId
-}
+ *  região ou no próprio hex); senão é só um HEX (parada intermediária). A
+ *  resolução é a do group-store (localIdDaParada) — a MESMA do gate do comércio. */
+const paradaLocalId = localIdDaParada
 
 interface PathSeg {
   principal: GroupHex | null
