@@ -139,7 +139,7 @@ export function RightSidebar({
           >
             SESSÃO
             {seloMural > 0 ? (
-              <span className="srt-novo" data-srt-novo="" title={`${seloMural} imagem(ns) nova(s) no mural`}>
+              <span className="srt-novo" data-srt-novo="" title={`${seloMural} novidade(s) no mural`}>
                 {seloMural}
               </span>
             ) : null}

@@ -289,6 +289,9 @@ export interface AcoesLoja {
   rolar(rolled: RolledShop, localType: LocalType): Promise<void>
   /** Mestre na mesa: abre pros jogadores a PRÉVIA deste aparelho. */
   abrirNaMesa(): Promise<void>
+  /** Mestre na mesa: garante a loja publicada (abre a prévia se ainda não
+   *  abriu; já aberta = nada — nunca re-rola). Usado pelo 📌 MURAL. */
+  garantirNaMesa(): Promise<void>
   /** TRAVAR/DESTRAVAR a rolagem atual (re-rolar bloqueado). */
   travar(travada: boolean): Promise<void>
   /** Compra UMA unidade de `entry` pro herói `heroiId`. `efetuar` debita o
@@ -338,6 +341,18 @@ export function acoesDaLoja(
     if (!ctx.mestre) throw new Error('só o mestre mexe na loja da mesa')
     if (!ctx.repo) throw new Error('sem servidor da sessão')
     return { repo: ctx.repo, live }
+  }
+  /** Publica a PRÉVIA deste aparelho (rolagem nova na mesa). */
+  const abrirNaMesa = async (): Promise<void> => {
+    const m = mesa()
+    if (!m) throw new Error('a loja só abre pros jogadores com a sessão conectada')
+    const previa = getShopState(locationId)
+    if (!previa) throw new Error('role a loja antes de abrir')
+    await publicarLoja(m.repo, m.live, locationId, {
+      ...previa,
+      rolagemId: novaRolagemId(),
+      em: new Date().toISOString(),
+    })
   }
   return {
     async comprar(entry, heroiId, efetuar) {
@@ -409,16 +424,12 @@ export function acoesDaLoja(
       }
       setShopRoll(locationId, rolled, localType)
     },
-    async abrirNaMesa() {
+    abrirNaMesa,
+    async garantirNaMesa() {
       const m = mesa()
       if (!m) throw new Error('a loja só abre pros jogadores com a sessão conectada')
-      const previa = getShopState(locationId)
-      if (!previa) throw new Error('role a loja antes de abrir')
-      await publicarLoja(m.repo, m.live, locationId, {
-        ...previa,
-        rolagemId: novaRolagemId(),
-        em: new Date().toISOString(),
-      })
+      if (lojaPublicadaDe(m.live, locationId)) return
+      await abrirNaMesa()
     },
     async travar(travada) {
       const m = mesa()

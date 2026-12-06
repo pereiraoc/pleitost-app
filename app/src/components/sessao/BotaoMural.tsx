@@ -4,6 +4,8 @@
 // imagem CIFRADA (aventura trancada — jogador não tem a chave) é comprimida
 // (~1600px JPEG) e sobe pro bucket `mural`. Fora de sessão, sem servidor ou
 // pra jogador: não renderiza nada.
+// LOJA (2026-12): origem `loja` (id do lugar) põe a LOJA no mural — mesmo
+// botão/estados; `antes` publica a loja na mesa se ainda era prévia.
 import { useState } from 'react'
 import { resolveAsset, useAssetIndex } from '../../data/assets'
 import { useIsSessionMestre } from '../../data/session-mestre'
@@ -27,17 +29,22 @@ export interface OrigemMural {
   src?: string
   chave?: string
   legenda?: string
+  /** id do doc de Localização: o item do mural é a LOJA desse lugar. */
+  loja?: string
+  /** Passo antes de pôr no mural (loja: publicar a prévia na mesa). Falha
+   *  aborta e aparece no erro do botão. */
+  antes?: () => Promise<void>
 }
 
 export function BotaoMural(props: OrigemMural) {
   const { roleMestre } = useIsSessionMestre()
   const repo = useSessionRepo()
   const temSala = useLiveSelector((l) => !!l?.sessionId)
-  if (!roleMestre || !repo || !temSala || (!props.target && !props.src)) return null
+  if (!roleMestre || !repo || !temSala || (!props.target && !props.src && !props.loja)) return null
   return <BotaoMuralAtivo {...props} />
 }
 
-function BotaoMuralAtivo({ target, src, chave, legenda }: OrigemMural) {
+function BotaoMuralAtivo({ target, src, chave, legenda, loja, antes }: OrigemMural) {
   const repo = useSessionRepo()!
   const index = useAssetIndex()
   const urlCheia = useUrlCheia(src ? null : (target ?? null))
@@ -48,7 +55,7 @@ function BotaoMuralAtivo({ target, src, chave, legenda }: OrigemMural) {
   // chave de dedupe: alvo da vault, ou a identidade da `src`
   const chaveSrc = src ? (chave ?? (/^(blob|data):/.test(src) ? undefined : src)) : undefined
   const alvo = src ? chaveSrc : target
-  const ja = enviado || (!!alvo && noMural(mural, { target: alvo }))
+  const ja = enviado || (loja ? noMural(mural, { tipo: 'loja', docId: loja }) : !!alvo && noMural(mural, { target: alvo }))
   const publica = !src && !!target && !!index && !!resolveAsset(index, target)
 
   const por = async () => {
@@ -58,7 +65,10 @@ function BotaoMuralAtivo({ target, src, chave, legenda }: OrigemMural) {
     setEnviando(true)
     try {
       let r: 'adicionado' | 'ja-estava'
-      if (publica) {
+      if (antes) await antes()
+      if (loja) {
+        r = await adicionarAoMural(repo, getLiveSession() ?? live, { loja, legenda })
+      } else if (publica) {
         r = await adicionarAoMural(repo, live, { target, legenda })
       } else {
         const fonte = src ?? urlCheia
@@ -75,7 +85,9 @@ function BotaoMuralAtivo({ target, src, chave, legenda }: OrigemMural) {
   }
 
   // imagem cifrada sem bytes ainda (ou índice carregando) → espera
-  const pronto = publica || !!src || !!urlCheia
+  const pronto = !!loja || publica || !!src || !!urlCheia
+  const oQue = loja ? 'Esta loja' : 'Esta imagem'
+
   return (
     <span className="mural-botao-wrap" onClick={(e) => e.stopPropagation()}>
       <button
@@ -83,7 +95,7 @@ function BotaoMuralAtivo({ target, src, chave, legenda }: OrigemMural) {
         className="mural-botao"
         data-mural-botao={ja ? 'no-mural' : 'por'}
         disabled={ja || enviando || !pronto}
-        title={ja ? 'Esta imagem já está no mural da sessão' : 'Mostrar esta imagem no mural da sessão'}
+        title={ja ? `${oQue} já está no mural da sessão` : `Mostrar ${oQue.toLowerCase()} no mural da sessão`}
         onClick={(e) => {
           e.stopPropagation()
           void por()

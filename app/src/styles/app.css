@@ -3205,6 +3205,38 @@ details.av-registro > .av-registro-head .ctx-acc-title {
   color: var(--red);
   border-color: var(--red);
 }
+/* item-LOJA do mural (2026-12): label mono + nome do lugar empilhados, e a
+   ação que abre a loja — leitura vertical, sem grade de cards */
+.mural-loja {
+  padding: 12px 44px 12px 14px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--card);
+  align-items: flex-start;
+}
+.mural-loja-kicker {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+.mural-loja-nome {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.mural-loja-abrir {
+  margin-top: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--panel);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+}
 .mural-botao-wrap {
   display: inline-flex;
   flex-direction: column;

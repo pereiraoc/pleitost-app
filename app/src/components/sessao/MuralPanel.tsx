@@ -3,6 +3,8 @@
 // primeiro; clicar amplia. O mestre tira com ×; põe com o 📌 MURAL das figuras
 // (FiguraStrip / Lightbox). Imagem pública vem do manifesto (VaultImage pelo
 // alvo); cifrada vem da url do Storage (o jogador não tem a chave).
+// LOJA (2026-12): item `tipo: 'loja'` vira um cartão com o nome real do lugar
+// e ABRIR LOJA (sidebar DETALHES › comércio — o gate libera loja do mural).
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { MuralItem } from '../../data/session-repo/contract'
 import { getLiveSession, useLiveSelector } from '../../data/session-repo/live-session'
@@ -12,6 +14,9 @@ import { removerDoMural } from '../../data/session-repo/mural-actions'
 import { VaultImage } from '../compendium/VaultImage'
 import { Lightbox } from '../Lightbox'
 import { clip } from '../ficha/bits'
+import { useCatalogOpcional } from '../../data/CatalogContext'
+import { useDetail } from '../../data/detail-context'
+import { reskinName } from '../../data/reskin'
 
 const mono = (extra: CSSProperties = {}): CSSProperties => ({ fontFamily: 'var(--mono)', ...extra })
 
@@ -42,13 +47,19 @@ export function MuralPanel() {
       ) : itens.length === 0 ? (
         <Vazio>
           O mural está vazio.
-          {roleMestre ? ' Pra mostrar uma imagem aos jogadores, use 📌 MURAL numa imagem (figuras da aventura ou imagem ampliada).' : ' Quando o mestre mostrar uma imagem, ela aparece aqui.'}
+          {roleMestre
+            ? ' Pra mostrar algo aos jogadores, use 📌 MURAL numa imagem (figuras da aventura ou imagem ampliada) ou numa loja (aba Comércio).'
+            : ' Quando o mestre mostrar uma imagem ou uma loja, ela aparece aqui.'}
         </Vazio>
       ) : (
         <div className="mural-lista">
-          {itens.map((m) => (
-            <ItemMural key={m.id} item={m} onTirar={roleMestre && repo ? () => void tirar(m.id) : undefined} />
-          ))}
+          {itens.map((m) =>
+            m.tipo === 'loja' ? (
+              <LojaNoMural key={m.id} item={m} onTirar={roleMestre && repo ? () => void tirar(m.id) : undefined} />
+            ) : (
+              <ItemMural key={m.id} item={m} onTirar={roleMestre && repo ? () => void tirar(m.id) : undefined} />
+            ),
+          )}
         </div>
       )}
       {erro ? (
@@ -75,6 +86,32 @@ function Vazio({ children }: { children: ReactNode }) {
     >
       {children}
     </div>
+  )
+}
+
+/** Item-LOJA: o nome REAL do lugar (título do doc no catálogo; sem catálogo,
+ *  o que o mestre gravou ao pôr) e a ação que abre a loja. */
+function LojaNoMural({ item, onTirar }: { item: MuralItem; onTirar?: () => void }) {
+  const catalog = useCatalogOpcional()
+  const detail = useDetail()
+  const docId = item.docId ?? ''
+  const basename = catalog?.entryById.get(docId)?.basename
+  const nome = basename ? reskinName(basename) : (item.legenda ?? docId.split('/').pop() ?? docId)
+  return (
+    <figure className="mural-item mural-loja" data-mural-item={item.id} data-mural-loja={docId}>
+      <span className="mural-loja-kicker">{'// COMÉRCIO'}</span>
+      <span className="mural-loja-nome">{nome}</span>
+      {detail && docId ? (
+        <button type="button" className="mural-loja-abrir" onClick={() => detail.open({ kind: 'comercio', id: docId })}>
+          ABRIR LOJA
+        </button>
+      ) : null}
+      {onTirar ? (
+        <button type="button" className="mural-item-tirar" aria-label={`Tirar do mural: ${nome}`} title="Tirar do mural" onClick={onTirar}>
+          ×
+        </button>
+      ) : null}
+    </figure>
   )
 }
 

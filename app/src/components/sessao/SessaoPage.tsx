@@ -3286,7 +3286,7 @@ function TabBtn({ on, label, onClick, novos = 0 }: { on: boolean; label: string;
     >
       {label}
       {novos > 0 ? (
-        <span className="sess-tab-novo" title={`${novos} imagem(ns) nova(s) no mural`}>
+        <span className="sess-tab-novo" title={`${novos} novidade(s) no mural`}>
           {novos}
         </span>
       ) : null}

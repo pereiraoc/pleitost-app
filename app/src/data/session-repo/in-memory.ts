@@ -125,7 +125,9 @@ export class InMemorySessionRepo implements SessionRepo, SessionRealtime {
     const sess = this.sessions.get(sessionId)
     if (!sess) return null
     const mural = sess.state.mural ?? []
-    if (muralJaTem(mural, item)) return structuredClone(mural)
+    // MESMA regra da RPC: só deduplica por target/url (item-loja sempre entra —
+    // o dedupe dele é do cliente, mural-actions)
+    if (muralJaTem(mural, { target: item.target, url: item.url })) return structuredClone(mural)
     sess.state = { ...sess.state, mural: [...mural, structuredClone(item)] }
     this.notify(sessionId)
     return structuredClone(sess.state.mural!)

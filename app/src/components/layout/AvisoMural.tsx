@@ -1,4 +1,4 @@
-// AVISO DO MURAL (2026-12): quando o MESTRE manda uma imagem pro mural da
+// AVISO DO MURAL (2026-12): quando o MESTRE manda uma imagem (ou uma loja) pro mural da
 // sessão, o JOGADOR vê um aviso discreto logo abaixo da topbar ("o mestre
 // mostrou algo no mural") com a legenda do item mais novo e a ação VER, que
 // abre a sidebar direita em SESSÃO › MURAL. Não bloqueia nada (faixa estreita,
@@ -37,7 +37,7 @@ export function AvisoMural({ onVer }: { onVer?: () => void }) {
         📌
       </span>
       <span className="aviso-mural-txt">
-        {chegaram.length > 1 ? `O mestre mostrou ${chegaram.length} imagens no mural` : 'O mestre mostrou algo no mural'}
+        {chegaram.length > 1 ? `O mestre mostrou ${chegaram.length} novidades no mural` : 'O mestre mostrou algo no mural'}
         {legenda ? <b>{`: ${legenda}`}</b> : null}
       </span>
       <button type="button" className="aviso-mural-ver" onClick={ver}>

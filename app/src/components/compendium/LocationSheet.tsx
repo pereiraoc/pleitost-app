@@ -52,6 +52,7 @@ import { TipProvider, TipHover } from '../ficha/tooltips'
 import { ItemFigura, useItemFigura, ITEM_CARD_CSS, esc, ItemHover, docTier, docImageUrl } from '../item-card'
 import { useAssetIndex, resolveAsset, assetUrl } from '../../data/assets'
 import { formatMoeda } from '../../data/moeda'
+import { BotaoMural } from '../sessao/BotaoMural'
 
 // Ficha de Localização do compêndio (issue #66). Substitui o markdown genérico
 // (DocView) por uma ficha com abas Detalhes/Comércio/Hexploração na linguagem
@@ -857,6 +858,10 @@ export function ComercioTab({ doc, defaultHeroId }: { doc: VaultDoc; defaultHero
               ABRIR PROS JOGADORES
             </GmBtn>
           ) : null}
+          {/* 📌 MURAL (2026-12): mostra ESTA loja pros jogadores no mural da
+              sessão (abre a prévia antes, se precisar). O botão some fora da
+              sala / pra quem não é o mestre — a regra é do BotaoMural. */}
+          {shop ? <BotaoMural loja={doc.id} legenda={reskinName(doc.basename)} antes={acoes.garantirNaMesa} /> : null}
           <span style={{ flex: 1 }} />
           {shop && subTab !== 'pocoes' ? (
             <>

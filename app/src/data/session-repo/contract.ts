@@ -265,11 +265,20 @@ export interface MuralItem {
   em: string
 }
 
-/** Dedupe do mural — MESMA regra da RPC session_mural_add
- *  (supabase/session-state-atomic.sql): mesma imagem = mesmo `target`, ou
- *  mesma `url` quando o item não tem alvo. */
-export function muralJaTem(mural: readonly MuralItem[] | null | undefined, item: { target?: string; url?: string }): boolean {
-  return (mural ?? []).some((m) => (item.target ? m.target === item.target : !!item.url && m.url === item.url))
+/** Dedupe do mural. IMAGEM — MESMA regra da RPC session_mural_add
+ *  (supabase/session-state-atomic.sql): mesmo `target`, ou mesma `url` quando
+ *  o item não tem alvo. LOJA — mesmo `docId`; a RPC NÃO deduplica esse tipo
+ *  (sem target/url ela sempre acrescenta), então quem põe (mural-actions)
+ *  checa antes no cliente. Um tipo nunca casa com o outro. */
+export function muralJaTem(
+  mural: readonly MuralItem[] | null | undefined,
+  item: { tipo?: MuralItem['tipo']; docId?: string; target?: string; url?: string },
+): boolean {
+  return (mural ?? []).some((m) =>
+    item.tipo === 'loja'
+      ? m.tipo === 'loja' && !!item.docId && m.docId === item.docId
+      : m.tipo !== 'loja' && (item.target ? m.target === item.target : !!item.url && m.url === item.url),
+  )
 }
 
 /** O bucket `mural` ainda não existe no projeto Supabase

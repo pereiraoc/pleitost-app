@@ -1,4 +1,5 @@
-// AÇÕES DO MURAL da sessão (2026-10-04): pôr/tirar imagem do mural — RLS
+// AÇÕES DO MURAL da sessão (2026-10-04): pôr/tirar imagem (ou, desde 2026-12,
+// a LOJA de um lugar) do mural — RLS
 // gm-only + sala viva OTIMISTA, como o `gravar()` de aventura/session-actions.
 // O mural é uma LISTA: pôr/tirar vai pelas escritas ATÔMICAS do repo
 // (muralAdd/muralRemove → RPCs session_mural_add/remove), nunca reler e
@@ -24,9 +25,39 @@ async function apagarObjeto(repo: SessionRepo, url: string | undefined): Promise
   }
 }
 
-/** Mesma imagem = mesmo alvo da vault (ou mesma url, pra item sem alvo). */
-export function noMural(mural: readonly MuralItem[] | undefined, chave: { target?: string; url?: string }): boolean {
+/** Já está no mural? Imagem = mesmo alvo da vault (ou mesma url, pra item sem
+ *  alvo); loja = mesmo lugar (`tipo: 'loja'` + docId). */
+export function noMural(
+  mural: readonly MuralItem[] | undefined,
+  chave: { tipo?: MuralItem['tipo']; docId?: string; target?: string; url?: string },
+): boolean {
   return muralJaTem(mural, chave)
+}
+
+/** Põe a LOJA de um lugar no mural (item `tipo: 'loja'`). A RPC só deduplica
+ *  por target/url — item-loja não tem nenhum dos dois e entraria de novo a
+ *  cada clique, então o dedupe é aqui: sala viva e, antes de gravar, o mural
+ *  do servidor (outro aparelho do mestre pode ter posto). O mestre é o único
+ *  escritor do mural (RLS gm-only), então a janela entre ler e pôr é só dele. */
+async function adicionarLojaAoMural(
+  repo: SessionRepo,
+  live: LiveSession,
+  docId: string,
+  legenda: string | undefined,
+): Promise<'adicionado' | 'ja-estava'> {
+  const chave = { tipo: 'loja' as const, docId }
+  if (noMural(live.state?.mural, chave)) return 'ja-estava'
+  const sess = await repo.findSessionById(live.sessionId)
+  if (sess && noMural(sess.state?.mural, chave)) {
+    mostrar(live, sess.state.mural ?? [])
+    return 'ja-estava'
+  }
+  const item: MuralItem = { id: crypto.randomUUID(), em: new Date().toISOString(), tipo: 'loja', docId }
+  if (legenda) item.legenda = legenda
+  const mural = await repo.muralAdd(live.sessionId, item)
+  if (!mural) throw new Error('[mural] sem permissão pra editar o mural desta sessão')
+  mostrar(live, mural)
+  return mural.some((m) => m.id === item.id) ? 'adicionado' : 'ja-estava'
 }
 
 /** Põe uma imagem no mural. `imagem` (Blob já comprimido) = figura CIFRADA:
@@ -36,8 +67,10 @@ export function noMural(mural: readonly MuralItem[] | undefined, chave: { target
 export async function adicionarAoMural(
   repo: SessionRepo,
   live: LiveSession,
-  entrada: { target?: string; url?: string; legenda?: string; imagem?: Blob },
+  /** `loja` = id do doc de Localização: põe a LOJA daquele lugar (não imagem). */
+  entrada: { target?: string; url?: string; legenda?: string; imagem?: Blob; loja?: string },
 ): Promise<'adicionado' | 'ja-estava'> {
+  if (entrada.loja) return adicionarLojaAoMural(repo, live, entrada.loja, entrada.legenda)
   const chave = { target: entrada.target, url: entrada.url }
   if (noMural(live.state?.mural, chave)) return 'ja-estava'
   if (entrada.imagem) {
