@@ -13,6 +13,11 @@ export interface EngineModel {
   atributos: Record<AtributoId, number>
   ataques: { proficiencia: Proficiencia }
   magias: { potencia: number }
+  /** Habilidades que o herói TEM (basenames da `Habilidades.Lista` derivada) —
+   *  alimenta o guard `habilidade:` (EXTENSÃO DO APP: o efeito que uma técnica
+   *  adiciona a uma habilidade só vale pra quem tem a habilidade-base; o
+   *  Treinamento de classe secundária NÃO recebe "adições oriundas de técnicas"). */
+  habilidades?: readonly string[]
   inventario: {
     armas: { lista: Array<{ nome: string; bonusItem: number }> }
     escudo?: { nome: string; propriedade?: string; categoria?: string }
@@ -95,6 +100,7 @@ export interface GuardEvalContext {
   effectSharedFrom?: string
   proficienciaAtaque?: Proficiencia
   recursosRestantes?: EngineModel['interativa']['recursosRestantes']
+  habilidades?: readonly string[]
   armaCounts?: { cac: number; cacAgeis: number; distancia: number }
 }
 
@@ -129,6 +135,8 @@ function evalOne(guard: ConditionalGuard, ctx: GuardEvalContext): boolean {
       return !hasPropriedade(ctx.armaPropriedades, value)
     case 'Recurso':
       return evalRecurso(value, ctx.recursosRestantes, ctx.armaCounts)
+    case 'Habilidade':
+      return !!ctx.habilidades?.some((h) => h.toLowerCase() === value.toLowerCase())
     case 'GrupoArma':
       return evalGrupoArma(value, ctx.armaGrupo)
     case 'GrupoEspecializado':
@@ -346,6 +354,7 @@ export function makeGuardCtx(
     effectSharedFrom: opts?.effectSharedFrom,
     proficienciaAtaque: model.ataques.proficiencia,
     recursosRestantes: model.interativa.recursosRestantes,
+    habilidades: model.habilidades,
     armaCounts: computeArmaCounts(model.inventario.armas.lista, opts?.armaPropsLookup),
   }
 }

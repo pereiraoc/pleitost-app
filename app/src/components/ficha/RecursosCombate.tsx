@@ -11,7 +11,7 @@
 //     fica marcado na ficha (canal session) pra não reaplicar.
 // O valor vive em `Interativa.Recursos_Restantes.<Chave>` (autosave volátil,
 // como Vida/EM/Escudo).
-import { useCallback, useEffect, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, type CSSProperties } from 'react'
 import type { VaultDoc } from '../../data/types'
 import { useHeroModel, type HeroModel } from '../../data/useHeroModel'
 import { useHeroRules } from '../../rules/useHeroRules'
@@ -21,16 +21,20 @@ import { ItemHover } from '../item-card'
 import { clip } from './bits'
 import { TipHover, renderBreakdownHtml } from './tooltips'
 import { COND_GRUPOS, RECURSO_COMBATE_ICONE, tokens } from './registry'
-import { str } from './hero-model'
+import { docField, str } from './hero-model'
 import type { HeroRefs } from './useHeroRefs'
 import type { InterativaCtxState } from '../../interativa/useInterativaCtx'
 import {
+  acoesDoRecurso,
+  ajusteRecursoWrite,
   efeitosDoRecurso,
   excedeLimite,
   fimCombateWrites,
   ganchoCombateDaSessao,
   inicioCombateWrites,
   pathRecursoCombate,
+  podeConsumir,
+  recursosCombateDoHeroi,
   valorRecursoCombate,
   type RecursoCombateDef,
   type RecursoWrite,
@@ -136,6 +140,17 @@ function RecursoCombateBar({
   const excede = excedeLimite(def, valor)
   const efeitos = efeitosDoRecurso(inter.descriptors, def, valor)
   const slots = Math.max(def.limite ?? 0, valor)
+  const dado = def.dado
+  // Origem do tamanho do dado — nota a nota, no hover.
+  const tipDado = dado
+    ? renderBreakdownHtml({
+        headerEmoji: RECURSO_COMBATE_ICONE,
+        title: `${nome}: d${dado.faces}${dado.decisivo ? ` (d${dado.decisivo} em sucesso decisivo)` : ''}`,
+        total: dado.faces,
+        hideTotal: true,
+        parts: dado.fontes.map((f) => ({ emoji: '', label: `${basename(f.nota)} — ${f.texto}`, value: 0, noValue: true })),
+      })
+    : null
   const positiva = COND_GRUPOS.find((g) => g.id === 'Positiva')!.cor
   // Origem dos números (limite / iniciativa) — nota a nota, no hover.
   const tip = renderBreakdownHtml({
@@ -176,6 +191,19 @@ function RecursoCombateBar({
             </span>
           </ItemHover>
         </span>
+        {dado ? (
+          <TipHover html={tipDado}>
+            <span
+              data-dado=""
+              style={{ fontFamily: 'var(--mono)', fontSize: 11, fontWeight: 700, color: 'var(--accent)', whiteSpace: 'nowrap' }}
+            >
+              {`d${dado.faces}`}
+              {dado.decisivo ? (
+                <span style={{ fontWeight: 400, color: 'var(--muted)' }}>{` · decisivo d${dado.decisivo}`}</span>
+              ) : null}
+            </span>
+          </TipHover>
+        ) : null}
         <button aria-label={`Diminuir ${nome}`} title={`Diminuir ${nome}`} disabled={valor <= 0} onClick={() => set(valor - 1)} style={miniBtn(valor > 0)}>
           {tokens.emojis.ui.Decrement}
         </button>
@@ -273,5 +301,71 @@ function RecursoCombateBar({
         </div>
       ) : null}
     </div>
+  )
+}
+
+/** Botão discreto na linha de uma ação/habilidade/técnica que CONCEDE ou CONSOME
+ *  dados do recurso (declarado na nota: `recurso_combate_concede::`/`_consome::`,
+ *  interativa/recursos-combate.ts). Aplica o ganho/gasto ao contador do monitor;
+ *  consumir fica desabilitado sem dados suficientes. Não renderiza nada quando a
+ *  nota não declara — o pré-filtro evita montar hooks pesados em toda linha. */
+export function DadosComandoAcao({ doc, refs, nota }: { doc: VaultDoc; refs: HeroRefs; nota: VaultDoc | undefined }) {
+  if (!nota) return null
+  if (docField(nota, 'recurso_combate_concede') == null && docField(nota, 'recurso_combate_consome') == null) return null
+  return <DadosComandoAcaoBtn doc={doc} refs={refs} nota={nota} />
+}
+
+function DadosComandoAcaoBtn({ doc, refs, nota }: { doc: VaultDoc; refs: HeroRefs; nota: VaultDoc }) {
+  const model = useHeroModel(doc, 'combate')
+  const rules = useHeroRules(model.fm)
+  const fm = rules?.derivedFm ?? model.fm
+  const defs = useMemo(() => recursosCombateDoHeroi(fm, refs.refDoc), [fm, refs])
+  const acao = useMemo(() => acoesDoRecurso(fm, refs.refDoc).get(nota.id), [fm, refs, nota.id])
+  const def = acao ? defs.find((d) => d.guarda === acao.guarda) : undefined
+  if (!acao || !def) return null
+  const valor = valorRecursoCombate(fm, def)
+  const nome = reskinText(def.nome).toLowerCase()
+  const tam = def.dado
+    ? ` (d${def.dado.faces}${def.dado.decisivo ? `; d${def.dado.decisivo} em sucesso decisivo` : ''})`
+    : ''
+  const botao = (tipo: 'concede' | 'consome', qtd: number, quando: string | undefined) => {
+    const gasta = tipo === 'consome'
+    const habilitado = !gasta || podeConsumir(valor, qtd)
+    const rotulo = gasta
+      ? `Consome ${qtd} ${nome}${qtd > 1 ? 's' : ''}${habilitado ? '' : ` — você tem ${valor}`}`
+      : `Concede ${qtd} ${nome}${qtd > 1 ? 's' : ''}${tam}`
+    return (
+      <button
+        key={tipo}
+        data-dados-tipo={tipo}
+        aria-label={`${gasta ? 'Gastar' : 'Receber'} ${qtd} ${nome} — ${basename(nota.id)}`}
+        title={quando ? `${rotulo} — ${quando}` : rotulo}
+        disabled={!habilitado}
+        onClick={() => model.setVolatile(...ajusteRecursoWrite(def, valor, gasta ? -qtd : qtd))}
+        style={{
+          padding: '1px 7px',
+          background: 'var(--card)',
+          border: '1px solid color-mix(in srgb,var(--accent) 45%,var(--line2))',
+          color: habilitado ? 'var(--accent)' : 'var(--muted)',
+          fontFamily: 'var(--mono)',
+          fontWeight: 700,
+          fontSize: 11,
+          lineHeight: '16px',
+          whiteSpace: 'nowrap',
+          cursor: habilitado ? 'pointer' : 'default',
+          opacity: habilitado ? 1 : 0.45,
+          flex: 'none',
+        }}
+      >
+        {RECURSO_COMBATE_ICONE} {gasta ? tokens.emojis.ui.Decrement : tokens.emojis.ui.Increment}
+        {qtd}
+      </button>
+    )
+  }
+  return (
+    <span data-dados-acao={basename(nota.id)} style={{ marginLeft: 'auto', display: 'inline-flex', gap: 6, flex: 'none' }}>
+      {acao.consome ? botao('consome', acao.consome.qtd, acao.consome.quando) : null}
+      {acao.concede ? botao('concede', acao.concede.qtd, acao.concede.quando) : null}
+    </span>
   )
 }

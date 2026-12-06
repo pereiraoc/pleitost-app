@@ -16,6 +16,35 @@
 //                                     mantém 4 onde Comandos de Batalha diz 2).
 //   recurso_combate_iniciativa:: N   recebe N ao ROLAR INICIATIVA (soma das notas).
 //
+// TAMANHO DO DADO (mostrado no monitor; o contador só guarda QUANTOS dados):
+//   recurso_combate_dado:: d6            tamanho base (vale o MAIOR entre as notas).
+//   recurso_combate_dado_decisivo:: d8   tamanho quando o teste que o concede é
+//                                         sucesso decisivo (base; MAIOR entre as notas).
+//   recurso_combate_dado_passo:: N       a nota move o tamanho N passos na escada
+//                                         d4-d6-d8-d10-d12 (negativo reduz — Treinamento
+//                                         de Comandante: -1 → d4, decisivo d6). Vale
+//                                         pro normal e pro decisivo. As notas SOMAM,
+//                                         exceto as do MESMO GRUPO (abaixo): aí vale a
+//                                         de maior passo (Supremo +2 já inclui o +1 do
+//                                         Superior).
+//   recurso_combate_dado_passo_grupo:: X notas com o mesmo X não acumulam ("maior vence").
+//
+// O QUE CADA AÇÃO/HABILIDADE/TÉCNICA FAZ COM O CONTADOR (declarado na nota da
+// própria ação — Acoes.Lista, Habilidades.Lista ou Tecnicas.Lista do herói; vem
+// junto com `recurso_combate:: <Chave>` pra dizer de qual recurso fala):
+//   recurso_combate_concede:: N          CONCEDE N dados quando acontece a condição.
+//   recurso_combate_concede_quando:: "texto curto"   a condição (hover do botão).
+//   recurso_combate_consome:: N          CONSOME N dados — e EXIGE ao menos N
+//                                         (botão desabilitado com menos). "Ataque
+//                                         Combinado: precisa de ao menos 1 dado" =
+//                                         consome 1 (o Abater embutido gasta 1).
+//   recurso_combate_consome_quando:: "texto curto"
+//   Quando o ganho depende da rolagem (sucesso decisivo) o que muda é o TAMANHO
+//   do dado — já declarado em `_dado`/`_dado_decisivo` e mostrado no hover —,
+//   não a quantidade; por isso há um botão só, sem adivinhar o resultado.
+//   Regra que depende do contexto da mesa (limite de 1 vez por turno, "no último
+//   turno", "dado adicional") fica em prosa/`_quando`: o app não rastreia turno.
+//
 // "Recurso de combate" = só existe durante o combate: começa no valor de
 // iniciativa e zera no fim do combate (Comandos de Batalha: "Você perde todos
 // seus dados de comando no fim de um combate"). Sem nada gravado vale o de
@@ -32,6 +61,36 @@ export interface FonteRecursoCombate {
   declara: boolean
   limite?: number
   iniciativa?: number
+  /** Tamanho base / decisivo (faces) e passos que ESTA nota declara. */
+  dado?: number
+  decisivo?: number
+  passo?: number
+  grupo?: string
+}
+
+/** Tamanho do dado do herói: base + passos das notas (ver cabeçalho). */
+export interface DadoRecurso {
+  faces: number
+  /** Tamanho em sucesso decisivo; null = nenhuma nota declara. */
+  decisivo: number | null
+  /** Passos líquidos aplicados (soma entre grupos, maior dentro do grupo). */
+  passo: number
+  /** Origem, nota a nota (hover do monitor). `ativo` false = superada no grupo. */
+  fontes: Array<{ nota: string; texto: string; ativo: boolean }>
+}
+
+const ESCADA_DADO = [4, 6, 8, 10, 12] as const
+
+/** Move `faces` n passos na escada d4–d12 (trava nas pontas). */
+export function aplicarPassosDado(faces: number, n: number): number {
+  const i = ESCADA_DADO.indexOf(faces as (typeof ESCADA_DADO)[number])
+  if (i < 0) return faces
+  return ESCADA_DADO[Math.max(0, Math.min(ESCADA_DADO.length - 1, i + n))]!
+}
+
+function facesDe(v: unknown): number | undefined {
+  const m = /d?\s*(\d+)/i.exec(texto(v))
+  return m ? Number(m[1]) : undefined
 }
 
 export interface RecursoCombateDef {
@@ -46,6 +105,8 @@ export interface RecursoCombateDef {
   limite: number | null
   /** Quanto recebe ao rolar iniciativa. */
   iniciativa: number
+  /** Tamanho do dado; null = nenhuma nota declara `recurso_combate_dado`. */
+  dado: DadoRecurso | null
   fontes: FonteRecursoCombate[]
 }
 
@@ -88,6 +149,16 @@ export function recursosCombateDoHeroi(
       const iniciativa = inteiro(docField(doc, 'recurso_combate_iniciativa'))
       if (limite !== undefined) fonte.limite = limite
       if (iniciativa !== undefined) fonte.iniciativa = iniciativa
+      const dado = facesDe(docField(doc, 'recurso_combate_dado'))
+      const decisivo = facesDe(docField(doc, 'recurso_combate_dado_decisivo'))
+      const passo = inteiro(docField(doc, 'recurso_combate_dado_passo'))
+      const grupoPasso = texto(docField(doc, 'recurso_combate_dado_passo_grupo'))
+      if (dado !== undefined) fonte.dado = dado
+      if (decisivo !== undefined) fonte.decisivo = decisivo
+      if (passo !== undefined) {
+        fonte.passo = passo
+        if (grupoPasso) fonte.grupo = grupoPasso
+      }
       if (nome && !grupo.nome) {
         grupo.nome = nome
         grupo.declarante = doc.id
@@ -108,10 +179,105 @@ export function recursosCombateDoHeroi(
       notaDeclarante: g.declarante,
       limite: limites.length ? Math.max(...limites) : null,
       iniciativa: Math.max(0, g.fontes.reduce((s, f) => s + (f.iniciativa ?? 0), 0)),
+      dado: dadoDoRecurso(g.fontes),
       fontes: g.fontes,
     })
   }
   return out
+}
+
+/** Tamanho do dado a partir das fontes (maior base; passos somados entre
+ *  grupos e "maior vence" dentro do grupo). null = ninguém declara a base. */
+function dadoDoRecurso(fontes: readonly FonteRecursoCombate[]): DadoRecurso | null {
+  const bases = fontes.map((f) => f.dado).filter((n): n is number => n !== undefined)
+  if (!bases.length) return null
+  const decis = fontes.map((f) => f.decisivo).filter((n): n is number => n !== undefined)
+  const comPasso = fontes.filter((f) => f.passo !== undefined)
+  // Cada nota sem grupo é o próprio grupo; dentro do grupo vale o maior passo.
+  const venc = new Map<string, number>()
+  for (const f of comPasso) {
+    const k = f.grupo ? `g:${f.grupo.toLowerCase()}` : `n:${f.nota}`
+    venc.set(k, Math.max(venc.get(k) ?? -Infinity, f.passo!))
+  }
+  const passo = [...venc.values()].reduce((s, n) => s + n, 0)
+  const base = Math.max(...bases)
+  const fm = (n: number) => `d${n}`
+  const out: DadoRecurso['fontes'] = []
+  for (const f of fontes) {
+    if (f.dado !== undefined) out.push({ nota: f.nota, texto: `${fm(f.dado)} base`, ativo: true })
+    if (f.decisivo !== undefined) out.push({ nota: f.nota, texto: `${fm(f.decisivo)} em sucesso decisivo`, ativo: true })
+    if (f.passo !== undefined) {
+      const k = f.grupo ? `g:${f.grupo.toLowerCase()}` : `n:${f.nota}`
+      const ativo = f.passo === venc.get(k)
+      const n = Math.abs(f.passo)
+      out.push({
+        nota: f.nota,
+        texto: `${f.passo > 0 ? '+' : '−'}${n} passo${n === 1 ? '' : 's'}${ativo ? '' : ' (superado)'}`,
+        ativo,
+      })
+    }
+  }
+  return {
+    faces: aplicarPassosDado(base, passo),
+    decisivo: decis.length ? aplicarPassosDado(Math.max(...decis), passo) : null,
+    passo,
+    fontes: out,
+  }
+}
+
+export interface AcaoRecursoCombate {
+  /** Id (path) da nota da ação/habilidade/técnica. */
+  nota: string
+  chave: string
+  guarda: string
+  concede?: { qtd: number; quando?: string }
+  consome?: { qtd: number; quando?: string }
+}
+
+/** Ações, habilidades e técnicas do herói que CONCEDEM/CONSOMEM o recurso
+ *  (`recurso_combate_concede`/`_consome`), por id da nota. Só entram as que
+ *  declaram quantidade — o resto do que a prosa diz fica em prosa. */
+export function acoesDoRecurso(
+  fm: Record<string, unknown>,
+  refDoc: (value: unknown) => VaultDoc | undefined,
+): Map<string, AcaoRecursoCombate> {
+  const out = new Map<string, AcaoRecursoCombate>()
+  for (const lista of [fmPath(fm, 'Acoes', 'Lista'), fmPath(fm, 'Habilidades', 'Lista'), fmPath(fm, 'Tecnicas', 'Lista')]) {
+    for (const entry of listaEntries(lista)) {
+      const doc = refDoc(entry.raw)
+      if (!doc || out.has(doc.id)) continue
+      const chave = texto(docField(doc, 'recurso_combate'))
+      if (!CHAVE_VALIDA.test(chave)) continue
+      const qtd = (campo: string) => {
+        const n = inteiro(docField(doc, campo))
+        return n !== undefined && n > 0 ? n : undefined
+      }
+      const quando = (campo: string) => texto(docField(doc, campo)) || undefined
+      const c = qtd('recurso_combate_concede')
+      const s = qtd('recurso_combate_consome')
+      if (c === undefined && s === undefined) continue
+      const a: AcaoRecursoCombate = { nota: doc.id, chave, guarda: normalizarRecurso(chave) }
+      if (c !== undefined) a.concede = { qtd: c, quando: quando('recurso_combate_concede_quando') }
+      if (s !== undefined) a.consome = { qtd: s, quando: quando('recurso_combate_consome_quando') }
+      out.set(doc.id, a)
+    }
+  }
+  return out
+}
+
+/** A ação exige/consome `qtd` dados: só dá pra usar com ao menos isso. */
+export function podeConsumir(valor: number, qtd: number): boolean {
+  return valor >= qtd
+}
+
+/** Escrita do ganho (+) / gasto (−) no contador. Sem teto no ganho (o descarte
+ *  acima do limite é no fim do turno — `excedeLimite`); nunca abaixo de 0. */
+export function ajusteRecursoWrite(
+  def: Pick<RecursoCombateDef, 'chave'>,
+  valor: number,
+  delta: number,
+): RecursoWrite {
+  return [pathRecursoCombate(def), Math.max(0, valor + delta)]
 }
 
 /** Path do valor corrente no FM. */

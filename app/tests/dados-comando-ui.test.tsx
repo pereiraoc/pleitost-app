@@ -170,6 +170,32 @@ describe('monitor de Dados de Comando', () => {
     await waitFor(() => expect(valor()).toBe('0'))
   })
 
+  it('monitor mostra o tamanho do dado (d6; decisivo d8) com a origem no hover', async () => {
+    await abrirAssis()
+    const dado = monitor()!.querySelector('[data-dado]')!
+    expect(dado.textContent).toMatch(/d6/)
+    expect(dado.textContent).toMatch(/d8/)
+  })
+
+  it('ações da aba HABILIDADES: Análise de Combate concede, Reposicionar consome (desabilitado com 0)', async () => {
+    await abrirAssis()
+    fireEvent.click(screen.getByText('HABILIDADES'))
+    const acao = (nota: string) =>
+      document.querySelector<HTMLButtonElement>(`[data-dados-acao="${nota}"] button`)
+    await waitFor(() => expect(acao('Reposicionar')).toBeTruthy(), { timeout: 8000 })
+    expect(valor()).toBe('1')
+    expect(acao('Reposicionar')!.disabled).toBe(false)
+    fireEvent.click(acao('Reposicionar')!)
+    await waitFor(() => expect(valor()).toBe('0'))
+    expect(acao('Reposicionar')!.disabled).toBe(true)
+    expect(acao('Abater')!.disabled).toBe(true)
+    fireEvent.click(acao('Análise de Combate')!)
+    await waitFor(() => expect(valor()).toBe('1'))
+    expect(acao('Reposicionar')!.disabled).toBe(false)
+    // Estratagema (Combatente) é habilidade: concede 1 no ataque corpo-a-corpo
+    expect(acao('Estratagema (Combatente)')).toBeTruthy()
+  })
+
   it('quem não tem a habilidade não vê o monitor (Carlos, Bardo)', async () => {
     renderCombate(CARLOS)
     await waitFor(() => expect(screen.getByText('DEFESA')).toBeTruthy(), { timeout: 8000 })

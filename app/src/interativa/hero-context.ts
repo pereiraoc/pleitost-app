@@ -74,6 +74,7 @@ export function buildEngineModel(fm: Record<string, unknown>, descriptors: reado
 
   const model: EngineModel = {
     meta: { nivel: num(fm['Nível']) || 1 },
+    habilidades: listaEntries(fmPath(fm, 'Habilidades', 'Lista')).map((e) => e.target),
     atributos: { FOR: attrs['FOR']!, AGI: attrs['AGI']!, INT: attrs['INT']!, PRE: attrs['PRE']! },
     ataques: { proficiencia: profOf(str(fmPath(fm, 'Ataques', 'Proficiencia'))) },
     magias: { potencia },

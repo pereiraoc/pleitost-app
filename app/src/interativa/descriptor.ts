@@ -19,6 +19,7 @@ export type ConditionalKind =
   | 'Propriedade'
   | 'NãoPropriedade'
   | 'Recurso'
+  | 'Habilidade'
   | 'GrupoArma'
   | 'GrupoEspecializado'
   | 'Empunhadura'
@@ -158,6 +159,7 @@ function asArray(v: unknown): unknown[] {
 
 const KIND_BY_OBJECT_KEY: Record<string, ConditionalKind> = {
   recurso: 'Recurso',
+  habilidade: 'Habilidade',
   estado: 'Estado',
   condicao: 'Condição',
   forma: 'Forma',
@@ -186,9 +188,10 @@ function guardsParaLegacy(quando: unknown[]): ConditionalGuard[] {
         value = String(val)
       } else if (
         key === 'estado' || key === 'condicao' || key === 'forma' ||
-        key === 'propriedade' || key === 'naoPropriedade'
+        key === 'propriedade' || key === 'naoPropriedade' || key === 'habilidade'
       ) {
-        value = `[[${String(val)}]]`
+        // `habilidade: "[[Domínio Marcial]]"` já vem com colchetes nas notas.
+        value = /^\[\[.*\]\]$/.test(String(val).trim()) ? String(val).trim() : `[[${String(val)}]]`
       } else {
         value = String(val)
       }

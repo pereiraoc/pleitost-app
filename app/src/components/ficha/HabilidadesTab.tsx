@@ -32,6 +32,7 @@ import { useDetail } from '../../data/detail-context'
 import { rederiveArmasAtributos } from './arma-atributo-sync'
 import { isLocalId, classChangeResets } from '../../data/local-entities'
 import { familiaOf, familiaTemPericia, fichaFamiliaOf } from '../../data/familia'
+import { DadosComandoAcao } from './RecursosCombate'
 import { clip, AttrBadge, DetailInfoButton, EditToggle, GoldDots, ModBox, PanelTrack, RankBtns, RankMedal, TabStrip, TrackPanel } from './bits'
 import type { HeroRefs } from './useHeroRefs'
 import { BoxSelect, DescricaoBox, PassadoBox, withCurrent, type SelectOption } from './PerfilTab'
@@ -2149,12 +2150,15 @@ export function HabilidadesArvorePanel({
   refs,
   readOnly,
   forceEdit,
+  combate,
 }: {
   doc: VaultDoc
   refs: HeroRefs
   readOnly?: boolean
   /** Wizard (#452): abre direto em modo edição, sem o toggle. */
   forceEdit?: boolean
+  /** Aba COMBATE: botões de ganho/gasto do recurso de combate na linha. */
+  combate?: boolean
 }) {
   const model = useHeroModel(doc, 'habilidades')
   const catalog = useCatalog()
@@ -2288,6 +2292,7 @@ export function HabilidadesArvorePanel({
                         {reskinName(it.child ? (it.txt.match(/\(([^)]+)\)\s*$/)?.[1] ?? it.txt) : it.txt)}
                       </span>
                     </ItemHover>
+                    {combate ? <DadosComandoAcao doc={doc} refs={refs} nota={refs.refDoc(it.target)} /> : null}
                     {/* #407: 🗑️ SÓ em linha Manual (plugin habilidades-card.ts:360)
                         e só no Alterar. */}
                     {edit && caps.habilidadesBestiario && manualTargets.has(it.target) ? (
@@ -2728,7 +2733,7 @@ export function choiceOptionsSiblingAware(
   ]
 }
 
-export function AcoesPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
+export function AcoesPanel({ doc, refs, combate }: { doc: VaultDoc; refs: HeroRefs; combate?: boolean }) {
   const model = useHeroModel(doc, 'habilidades')
   const rules = useHeroRules(model.fm)
   const fm = rules?.derivedFm ?? model.fm
@@ -2764,6 +2769,7 @@ export function AcoesPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
               <ItemHover doc={refs.refDoc(e.target)} fullBody>
                 <span style={{ fontWeight: 600, color: 'var(--blue)', fontSize: 13.5 }}>{reskinName(e.label)}</span>
               </ItemHover>
+              {combate ? <DadosComandoAcao doc={doc} refs={refs} nota={d} /> : null}
             </div>
           )
         })}
@@ -2847,12 +2853,15 @@ export function TecnicasPanel({
   refs,
   readOnly,
   forceEdit,
+  combate,
 }: {
   doc: VaultDoc
   refs: HeroRefs
   readOnly?: boolean
   /** Wizard (#452): abre direto em modo edição, sem o toggle. */
   forceEdit?: boolean
+  /** Aba COMBATE: botões de ganho/gasto do recurso de combate na linha. */
+  combate?: boolean
 }) {
   const catalog = useCatalog()
   const model = useHeroModel(doc, 'habilidades')
@@ -3100,6 +3109,7 @@ export function TecnicasPanel({
                           {reskinName(e.label)}
                         </span>
                       </ItemHover>
+                      {combate ? <DadosComandoAcao doc={doc} refs={refs} nota={refs.refDoc(e.target)} /> : null}
                     </div>
                     {beneOpts.length ? (
                       // Escolha de benefício (prosa) — dropdown ao Alterar, senão o
