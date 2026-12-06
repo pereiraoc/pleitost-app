@@ -100,3 +100,51 @@ describe('invariantes da timeline — todos os heróis da vault', () => {
     expect(semBloco(comP.projection)).toBe(semBloco(semP.projection))
   }, 120000)
 })
+
+// Slot M compartilhado: o gasto SEM registro (Ladinagem, 1º na lista) pegava
+// o 1º slot M livre (N7) ANTES do gasto COM registro no N7 (Enganação) reivindicar
+// o dele — dois gastos no mesmo slot, e o heal empurrava um pro N8 a cada abertura.
+describe('slots reivindicados por registro antes do earliest-fit dos sem registro', () => {
+  const pericia = (Nome: string, Atributo: string) => ({
+    Nome,
+    Atributo,
+    Bonus_Item: 0,
+    Bonus_Especial: 0,
+    Maestria: '',
+    Especializacao: '',
+    Proficiencia: 'M',
+    Incrementos: [{ A: 'Slot.A' }, { E: 'Slot.E' }, { M: 'Slot.M' }],
+  })
+  const reg = (alvo: string, rank: 'A' | 'E' | 'M', nivel: number) => ({ tipo: 'pericia', alvo, rank, nivel })
+  const fm = {
+    Classe: '[[Ladino|Sombra]]',
+    'Nível': 8,
+    Atributos: { FOR: 0, AGI: 3, INT: 1, PRE: 2 },
+    Pericias: { Lista: [pericia('Ladinagem', 'AGI'), pericia('Enganação', 'PRE')] },
+    Planejamento: {
+      gastosSlots: [
+        reg('Ladinagem', 'A', 1),
+        reg('Enganação', 'A', 1),
+        reg('Ladinagem', 'E', 5),
+        reg('Enganação', 'E', 6),
+        reg('Enganação', 'M', 7), // Ladinagem M sem registro
+      ],
+    },
+  }
+
+  it('o ciclo seed→rebuild→heal fecha e ninguém divide slot M', async () => {
+    const nivel = 8
+    const cards = await buildLevelTimeline(fm, catalog, load)
+    const m7 = cards[6]!.gastos.pericias.filter((g) => g.rank === 'M')
+    expect(m7.map((g) => g.nome)).toEqual(['Enganação']) // o registro manda no N7
+    const { registros: sane } = sanitizarRegistros(cards, gastosRegistrados(fm), nivel)
+    const semeados = [...sane, ...pinsFaltantes(cards, sane)]
+    const fm2 = { ...fm, Planejamento: { gastosSlots: semeados } }
+    const cards2 = await buildLevelTimeline(fm2, catalog, load)
+    expect(pinsFaltantes(cards2, semeados)).toHaveLength(0)
+    const heal = sanitizarRegistros(cards2, semeados, nivel)
+    expect(heal.mudou).toBe(false)
+    const lad = semeados.find((r) => r.tipo === 'pericia' && r.alvo === 'Ladinagem' && r.rank === 'M')
+    expect(lad?.nivel).toBe(8) // nenhuma escolha some: a Ladinagem M ganha o próximo slot M
+  })
+})

@@ -937,14 +937,34 @@ export async function buildLevelTimeline(
         (contexto === undefined || r.contexto === undefined || wlBase(r.contexto) === wlBase(contexto)),
     )
 
+  // Gastos COM registro reivindicam o slot do próprio nível ANTES de qualquer
+  // earliest-fit: senão um gasto sem registro, antes na lista, pegava o slot
+  // que o registro de outro ia reivindicar — dois gastos no mesmo slot, e o
+  // heal empurrava um deles pro nível seguinte a cada abertura da aba.
+  const tecRows = fontedEntries(rowsOf(fm, 'Tecnicas', 'Lista'))
+  for (const e of tecRows) {
+    const m = /^Slot\.([AEM])$/.exec(e.fonte)
+    const reg = m && registroDe('tecnica', wlBase(e.link))
+    if (m && reg) poolTec.takeAt(m[1] as 'A' | 'E' | 'M', reg.nivel)
+  }
+  for (const row of rowsOf(fm, 'Pericias', 'Lista')) {
+    const incs = Array.isArray(row.Incrementos) ? (row.Incrementos as Row[]) : []
+    const nome = String(row.Nome ?? '')
+    for (const rank of RANKS_AEM) {
+      const inc = incs.find((i) => typeof i[rank] === 'string')
+      if (!inc || !String(inc[rank]).startsWith('Slot')) continue
+      const reg = registroDe('pericia', nome, undefined, rank)
+      if (reg) poolPer.takeAt(rank, reg.nivel)
+    }
+  }
+
   // Técnicas com fonte Slot.<R>, na ordem da lista salva.
-  for (const e of fontedEntries(rowsOf(fm, 'Tecnicas', 'Lista'))) {
+  for (const e of tecRows) {
     const m = /^Slot\.([AEM])$/.exec(e.fonte)
     if (!m) continue
     const rank = m[1] as 'A' | 'E' | 'M'
     const reg = registroDe('tecnica', wlBase(e.link))
     if (reg) {
-      poolTec.takeAt(rank, reg.nivel)
       cardDe(reg.nivel).gastos.tecnicas.push({ link: e.link, rank })
     } else {
       cardDe(poolTec.take(rank)).gastos.tecnicas.push({ link: e.link, rank })
@@ -971,7 +991,7 @@ export async function buildLevelTimeline(
       // POR RANK: cada degrau (A/E/M) da perícia é um gasto independente —
       // o registro do E não pode desviar a atribuição do A (#494)
       const reg = registroDe('pericia', nome, undefined, rank)
-      const nivel = reg ? (poolPer.takeAt(rank, reg.nivel), reg.nivel) : poolPer.take(rank, minNivel)
+      const nivel = reg ? reg.nivel : poolPer.take(rank, minNivel)
       cardDe(nivel).gastos.pericias.push({ nome, rank, fonte: 'Slot' })
       if (nivel !== null) {
         minNivel = nivel
