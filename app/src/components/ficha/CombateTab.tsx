@@ -159,7 +159,7 @@ import {
   type InterativaCtxState,
 } from '../../interativa/useInterativaCtx'
 import { aliasDoImplemento, implementosDe, type ImplementoLinha } from '../../data/implementos'
-import { useAcoesPorPericia } from './acoes-pericia'
+import { recuperacaoDaAcao, useAcoesPorPericia } from './acoes-pericia'
 
 const COMB_TABS = [
   { id: 'ataques', label: 'ATAQUES' },
@@ -2578,6 +2578,16 @@ function PericiasPanel({ doc, inter }: { doc: VaultDoc; inter: InterativaCtxStat
                         )
                       })()}
                       {reskinName(ac.basename ?? '')}
+                      {(() => {
+                        // #605: quanto a ação recupera (campo `recupera` da nota
+                        // × níveis de proficiência da perícia da linha).
+                        const rec = recuperacaoDaAcao(ac, profLetter(row))
+                        return rec ? (
+                          <span style={{ fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--muted)' }}>
+                            · {rec.expr} {rec.recurso}
+                          </span>
+                        ) : null
+                      })()}
                     </span>
                   </ItemHover>
                 ))}

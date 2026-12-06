@@ -6,7 +6,8 @@ import { useMemo } from 'react'
 import { useCatalog } from '../../data/CatalogContext'
 import { useDocs } from '../../data/useDoc'
 import type { VaultDoc } from '../../data/types'
-import { wikiLabels } from './hero-model'
+import { docField, wikiLabels } from './hero-model'
+import type { RankLetter } from './registry'
 import { slugify } from './registry'
 
 const ACOES_PERICIA_FOLDER = 'Sistema/Regras/Ações/Ações de Perícia/'
@@ -42,4 +43,26 @@ export function useAcoesPorPericia(ativo = true): Map<string, VaultDoc[]> {
     }
     return map
   }, [docs])
+}
+
+/** Níveis de proficiência (A=1, E=2, M=3) — nº de dados da recuperação. NÃO é o
+ *  PROF_DICE de dano de arma (lá A=0,E=1,M=2). N = sem proficiência. */
+const NIVEIS_PROF: Record<RankLetter, number> = { N: 0, A: 1, E: 2, M: 3 }
+
+// `recupera:: EH 3 + 1d6/proficiência` — recurso, base fixa, dado por nível.
+const RECUPERA_RE = /^(\S+)\s+(\d+)\s*\+\s*(\d+)d(\d+)\s*\/\s*proficiência$/
+
+/** Quanto a ação de perícia recupera (#605), a partir do campo `recupera` da
+ *  nota. Campo ausente/malformado ou perícia sem proficiência → null. */
+export function recuperacaoDaAcao(
+  acao: VaultDoc,
+  prof: RankLetter,
+): { expr: string; recurso: string } | null {
+  const raw = docField(acao, 'recupera')
+  if (typeof raw !== 'string') return null
+  const m = RECUPERA_RE.exec(raw.trim())
+  const niveis = NIVEIS_PROF[prof]
+  if (!m || niveis === 0) return null
+  const dados = Number(m[3]) * niveis
+  return { expr: `${dados}d${m[4]}+${m[2]}`, recurso: m[1] ?? '' }
 }
