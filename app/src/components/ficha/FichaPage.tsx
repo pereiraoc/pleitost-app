@@ -192,7 +192,7 @@ export function FichaPage() {
   // (magias de essência, habilidades de classe) também carregam (bug #4c).
   const model = useHeroModel(doc ?? STUB_DOC, 'refs')
   const rules = useHeroRules(model.fm)
-  const refs = useHeroRefs(doc, rules?.derivedFm ?? model.fm)
+  const refs = useHeroRefs(doc, rules?.derivedFm ?? model.fm, model.fm)
   // Alias composto da Classe materializa no FM SALVO do herói local (a lista
   // lê o salvo — sem isso o título de nível 4/7 nunca aparece lá).
   useMaterializaAliasClasse(doc ?? STUB_DOC, model, rules)

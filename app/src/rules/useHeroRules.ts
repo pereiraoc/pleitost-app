@@ -13,6 +13,7 @@ import { migrarFichaLegada } from './renomes-vault'
 import { migrarFocosDoCatalogo } from '../data/implementos'
 import { extractHeroRules, ruleModelKey, type DocResolver, type HeroRulesResult } from './extract'
 import { wikilinkBasename } from './rule-applier'
+import { aplicarInativos } from './equipamentos-magicos'
 import { buildHeroProjection, type HeroProjection } from './projection'
 
 /** Resolver de wikilink → doc via catálogo (equivalente app do
@@ -43,7 +44,7 @@ export async function projectHeroRules(
   load: (id: string) => Promise<VaultDoc>,
   transientPicks?: Record<string, string>,
 ): Promise<{ model: RulesModel; projection: HeroProjection }> {
-  fm = migrarFocosDoCatalogo(migrarFichaLegada(fm), catalog)
+  fm = aplicarInativos(migrarFocosDoCatalogo(migrarFichaLegada(fm), catalog))
   const model = rulesModelFromFm(fm)
   const result = await extractHeroRules(model, catalogDocResolver(catalog, load), transientPicks)
   return { model, projection: buildHeroProjection(model, result, catalog, fm) }
@@ -60,7 +61,9 @@ export async function projectHeroRules(
 export function useHeroRules(fmBruto: Record<string, unknown>): HeroProjection | undefined {
   const catalog = useCatalog()
   // Ficha de antes das essências por slot (escolha → Slot.X): idempotente.
-  const fm = useMemo(() => migrarFocosDoCatalogo(migrarFichaLegada(fmBruto), catalog), [fmBruto, catalog])
+  // Tesouro/implemento INATIVO (equipamentos-magicos) sai do FM que o motor lê:
+  // não concede bônus, magias, usos nem efeitos interativos.
+  const fm = useMemo(() => aplicarInativos(migrarFocosDoCatalogo(migrarFichaLegada(fmBruto), catalog)), [fmBruto, catalog])
 
   // RulesModel do fm atual — barato, mas referência nova a cada edit (o fm é
   // recriado a cada tecla). Só lê campos que a avaliação de regra usa.

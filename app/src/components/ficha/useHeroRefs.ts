@@ -13,7 +13,11 @@ function pushTarget(out: Set<string>, value: unknown) {
   if (target) out.add(target)
 }
 
-function collectTargets(hero: VaultDoc | undefined, fmEffective?: Record<string, unknown>): string[] {
+function collectTargets(
+  hero: VaultDoc | undefined,
+  fmEffective?: Record<string, unknown>,
+  fmSalvo?: Record<string, unknown>,
+): string[] {
   if (!hero) return []
   // fm EFETIVO (derivado da projeção, com overlay + concessões de regra) quando
   // fornecido — sem ele, itens concedidos por regra (magias de essência,
@@ -54,6 +58,15 @@ function collectTargets(hero: VaultDoc | undefined, fmEffective?: Record<string,
   for (const l of implementosDe(fm)) {
     pushTarget(out, `[[${l.nome}]]`)
     if (l.foco) pushTarget(out, `[[${l.foco}]]`)
+  }
+  // Tesouros/implementos INATIVOS saem do fm efetivo (o motor não os lê), mas o
+  // inventário ainda os mostra (carta, hover, bônus) — carrega do FM SALVO.
+  if (fmSalvo) {
+    for (const t of (fmPath(fmSalvo, 'Inventario', 'Tesouros') as unknown[]) ?? []) pushTarget(out, t)
+    for (const l of implementosDe(fmSalvo)) {
+      pushTarget(out, `[[${l.nome}]]`)
+      if (l.foco) pushTarget(out, `[[${l.foco}]]`)
+    }
   }
   for (const c of (fmPath(fm, 'Inventario', 'Consumiveis') as unknown[]) ?? []) pushTarget(out, c)
   for (const e of (fmPath(fm, 'Inventario', 'Armas', 'Proficiencia', 'Especificas') as unknown[]) ?? [])
@@ -106,9 +119,11 @@ export interface HeroRefs {
 export function useHeroRefs(
   hero: VaultDoc | undefined,
   fmEffective?: Record<string, unknown>,
+  /** FM SALVO (com os itens inativos) — só pro inventário resolver os docs deles. */
+  fmSalvo?: Record<string, unknown>,
 ): HeroRefs {
   const catalog = useCatalog()
-  const targets = useMemo(() => collectTargets(hero, fmEffective), [hero, fmEffective])
+  const targets = useMemo(() => collectTargets(hero, fmEffective, fmSalvo), [hero, fmEffective, fmSalvo])
   const idByTarget = useMemo(() => {
     const map = new Map<string, string>()
     for (const target of targets) {

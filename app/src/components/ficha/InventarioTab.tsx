@@ -26,6 +26,9 @@ import { precoPO } from '../../grupo/wealth'
 import { useHeroModel, type HeroModel } from '../../data/useHeroModel'
 import { familiaOf, fichaFamiliaOf } from '../../data/familia'
 import { useHeroRules } from '../../rules/useHeroRules'
+import type { ItemLimite, ResultadoLimite } from '../../rules/equipamentos-magicos'
+import { alternarInativoDaLinha, alternarTesouro, editarTesouros, escreverTesouros, flagsInativosTesouros } from '../../rules/equipamentos-magicos'
+import { AtivoToggle, itemDoLimite, LimiteMagicoIndicador, temControleDeAtivo, useLimiteMagico } from './limite-magico'
 import { clip, EditToggle, GoldDots, PanelTrack, TabStrip, TrackPanel } from './bits'
 import { itemCategoria } from '../compendium/item-taxonomy'
 import { buildEquippedGear } from '../../data/purchase'
@@ -352,6 +355,7 @@ function ArmasPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
   const assets = useAssetIndex()
   const catalog = useCatalog()
   const model = useHeroModel(doc, 'inventario')
+  const { resultado: limite } = useLimiteMagico(doc, refs)
   const rules = useHeroRules(model.fm)
   // Base de LEITURA = FM DERIVADO (atributos cascateados ⇒ bônus de arma vindos
   // de regra aparecem); a ESCRITA (patchArma) regrava a lista SALVA. SEM camada
@@ -495,9 +499,18 @@ function ArmasPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
   // auto-Obra-prima do A/E/M (setArmaRank:157), pra que o dropdown e o clique
   // no tier convirjam (issue #76).
   const setProp = (i: number, base: string) =>
-    patchArma(i, {
-      Propriedade: !base ? '' : base === ARMA_OBRA_PRIMA_BASE ? ARMA_OBRA_PRIMA : `[[${base}]]`,
-    })
+    model.set(
+      'Inventario.Armas.Lista',
+      lista.map((arma, j) => {
+        if (j !== i) return arma
+        // trocar a imbuição zera o "efeitos fora de uso" da anterior
+        const { Inativo: _inativo, ...resto } = arma
+        return {
+          ...resto,
+          Propriedade: !base ? '' : base === ARMA_OBRA_PRIMA_BASE ? ARMA_OBRA_PRIMA : `[[${base}]]`,
+        }
+      }),
+    )
 
   const removeArma = (i: number) =>
     model.set(
@@ -783,6 +796,19 @@ function ArmasPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
                         </select>
                         <span style={{ color: 'var(--muted)', fontSize: 11, flex: 'none' }}>▾</span>
                       </span>
+                      {temControleDeAtivo(itemDoLimite(limite, 'arma', i)) ? (
+                        <span style={{ alignSelf: 'flex-start' }}>
+                          <AtivoToggle
+                            item={itemDoLimite(limite, 'arma', i)!}
+                            onToggle={() =>
+                              model.set(
+                                'Inventario.Armas.Lista',
+                                lista.map((a, j) => (j === i ? alternarInativoDaLinha(a) : a)),
+                              )
+                            }
+                          />
+                        </span>
+                      ) : null}
                       </span>
                     </span>
                   </div>
@@ -808,7 +834,17 @@ function ArmasPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
  *  implemento vazio. `j` é o índice NA LISTA SALVA (as escritas vão por ele).
  *  Mora nos TESOUROS: fora do ✎ Alterar só mostra (nomes, figuras, (A)), sem
  *  seletor/qualidade/vender/descartar (#599). */
-function ImplementosCards({ model, refs, edit }: { model: HeroModel; refs: HeroRefs; edit: boolean }) {
+function ImplementosCards({
+  model,
+  refs,
+  edit,
+  limite,
+}: {
+  model: HeroModel
+  refs: HeroRefs
+  edit: boolean
+  limite: ResultadoLimite
+}) {
   const catalog = useCatalog()
   const assets = useAssetIndex()
   const lista = (fmPath(model.fm, 'Inventario', 'Implementos') ?? []) as Record<string, unknown>[]
@@ -831,6 +867,8 @@ function ImplementosCards({ model, refs, edit }: { model: HeroModel; refs: HeroR
   const grava = (next: Record<string, unknown>[]) => model.set('Inventario.Implementos', next)
   const patch = (j: number, p: Record<string, unknown>) => grava(lista.map((row, k) => (k === j ? { ...row, ...p } : row)))
   const tira = (j: number) => grava(lista.filter((_, k) => k !== j))
+  /** Liga/desliga o item (campo `Inativo: true` só existe enquanto inativo). */
+  const alternaAtivo = (j: number) => grava(lista.map((row, k) => (k === j ? alternarInativoDaLinha(row) : row)))
   const vende = (j: number, refund: number) => {
     if (refund > 0) model.set('Inventario.Ouro', num(fmPath(model.fm, 'Inventario', 'Ouro')) + refund)
     tira(j)
@@ -874,7 +912,9 @@ function ImplementosCards({ model, refs, edit }: { model: HeroModel; refs: HeroR
             <div
               key={j}
               data-implemento={j}
+              data-inativo={itemDoLimite(limite, 'implemento', j)?.ativo === false ? '' : undefined}
               style={{
+                opacity: itemDoLimite(limite, 'implemento', j)?.ativo === false ? 0.55 : 1,
                 display: 'flex',
                 gap: 14,
                 padding: 13,
@@ -960,6 +1000,12 @@ function ImplementosCards({ model, refs, edit }: { model: HeroModel; refs: HeroR
                       </>
                     )}
                   </span>
+                  {temControleDeAtivo(itemDoLimite(limite, 'implemento', j)) ? (
+                    <AtivoToggle
+                      item={itemDoLimite(limite, 'implemento', j)!}
+                      onToggle={() => alternaAtivo(j)}
+                    />
+                  ) : null}
                   {edit ? (
                     <>
                       <SellBtn refund={refund} onClick={() => vende(j, refund)} />
@@ -1141,6 +1187,8 @@ function GearCard({
   onTier,
   doc,
   propDoc,
+  ativoItem,
+  onToggleAtivo,
 }: {
   titulo: string
   badge: string
@@ -1152,6 +1200,10 @@ function GearCard({
   onTier: (tier: '' | 'A' | 'E' | 'M') => void
   doc?: VaultDoc
   propDoc?: VaultDoc
+  /** Imbuição da peça no limite de equipamentos mágicos (liga/desliga os
+   *  efeitos ativáveis; o bônus numérico fica sempre). */
+  ativoItem?: ItemLimite
+  onToggleAtivo?: () => void
 }) {
   const base = linkLabel(str(gear['Nome'])) || bases[0]!
   const tier = tierLetter(gear['Categoria']) ?? ''
@@ -1183,7 +1235,12 @@ function GearCard({
           {titulo}
         </span>
         {!noGear ? (
-          <span style={{ display: 'flex', gap: 4 }}>
+          <span style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+            {temControleDeAtivo(ativoItem) && onToggleAtivo ? (
+              <span style={{ marginRight: 6 }}>
+                <AtivoToggle compact item={ativoItem} onToggle={onToggleAtivo} />
+              </span>
+            ) : null}
             <TierBtns sel={tier} size={24} onSelect={setTier} />
           </span>
         ) : null}
@@ -1313,6 +1370,8 @@ function EquipamentosPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
   const model = useHeroModel(doc, 'inventario')
   const caps = fichaFamiliaOf(doc)
   const fm = model.fm
+  // Limite de equipamentos mágicos vestidos (rules/equipamentos-magicos).
+  const { resultado: limite } = useLimiteMagico(doc, refs)
   const armadura = (fmPath(fm, 'Inventario', 'Armadura') ?? {}) as Record<string, unknown>
   const escudo = (fmPath(fm, 'Inventario', 'Escudo') ?? {}) as Record<string, unknown>
   // Docs de armadura/escudo + suas propriedades pro card no hover (#119). As
@@ -1352,8 +1411,11 @@ function EquipamentosPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
     const res = catalog.resolve(base)
     return res.kind === 'doc' ? `[[${base}]]` : base
   }
-  const writeGear = (path: string, gear: Record<string, unknown>, patch: Record<string, unknown>) =>
-    model.set(path, { ...gear, ...patch })
+  const writeGear = (path: string, gear: Record<string, unknown>, patch: Record<string, unknown>) => {
+    // trocar/limpar a propriedade zera o "efeitos fora de uso" da imbuição anterior
+    const { Inativo: _inativo, ...resto } = gear
+    model.set(path, { ...('Propriedade' in patch ? resto : gear), ...patch })
+  }
   // Materializa a DUREZA BASE do escudo a partir do doc real (dureza::) ao
   // trocar a base. No plugin, `Definir Inventario.Escudo.Dureza N` (rule
   // editável do doc do escudo) é aplicada pelo BFS ao SALVAR — o setter NÃO
@@ -1445,14 +1507,23 @@ function EquipamentosPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
   const setEscolha = (r: TesouroRow, valor: ValorEscolha) => {
     const escolha = r.escolha
     if (!escolha) return
-    model.set(
-      'Inventario.Tesouros',
-      tesourosRaw.map((raw, j) =>
-        j === r.index ? buildTesouroAlias(r.alvo, r.tier || 'A', rotuloComEscolha(r.alvo, escolha, valor)) : raw,
-      ),
+    // o flag de inativo viaja com o item (a chave do flag é o alias)
+    model.setMany(
+      editarTesouros(model.fm, (l, f) => ({
+        lista: l.map((raw, j) =>
+          j === r.index ? buildTesouroAlias(r.alvo, r.tier || 'A', rotuloComEscolha(r.alvo, escolha, valor)) : raw,
+        ),
+        flags: f,
+      })),
     )
   }
-  const tirarLinha = (r: TesouroRow) => model.set('Inventario.Tesouros', tesourosRaw.filter((_, j) => j !== r.index))
+  const tirarLinha = (r: TesouroRow) =>
+    model.setMany(
+      editarTesouros(model.fm, (l, f) => ({
+        lista: l.filter((_, j) => j !== r.index),
+        flags: f.filter((_, j) => j !== r.index),
+      })),
+    )
   const removeTesouro = (r: TesouroRow) => tirarLinha(r)
   // #300: valor de revenda de um tesouro = preço × mult do tier × taxa (mesma
   // base do `custo` usado na ordenação).
@@ -1482,13 +1553,14 @@ function EquipamentosPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
     // Tira a peça equipada da lista; devolve a que estava equipada (se houver)
     // pros Tesouros (swap — não perde a peça anterior).
     let next = tesourosRaw.filter((_, j) => j !== r.index)
+    const flagsNext = flagsInativosTesouros(model.fm).filter((_, j) => j !== r.index)
     const atual = slot === 'Armadura' ? armadura : escudo
     const atualNome = linkLabel(str(atual['Nome']))
     if (atualNome && !/^Sem\b/.test(atualNome)) {
       next = [...next, buildTesouroAlias(atualNome, tierLetter(atual['Categoria']) || 'A')]
+      flagsNext.push(false)
     }
-    model.set('Inventario.Tesouros', next)
-    model.set(`Inventario.${slot}`, novo)
+    model.setMany([...escreverTesouros(next, flagsNext), [`Inventario.${slot}`, novo]])
   }
   // Qualidade do tesouro — espelha setTesouroTier do plugin
   // (apply-tesouros-edit.ts:60-78): reescreve o alias com o novo tier;
@@ -1499,9 +1571,11 @@ function EquipamentosPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
     const index = r.index
     // mantém a nota do link e o nome mostrado (Ferramenta Obra-prima de <Perícia>)
     const { nome, alvo } = parseItemAlias(tesourosRaw[index])
-    model.set(
-      'Inventario.Tesouros',
-      tesourosRaw.map((raw, j) => (j === index ? buildTesouroAlias(alvo, tier, nome) : raw)),
+    model.setMany(
+      editarTesouros(model.fm, (l, f) => ({
+        lista: l.map((raw, j) => (j === index ? buildTesouroAlias(alvo, tier, nome) : raw)),
+        flags: f,
+      })),
     )
   }
 
@@ -1541,6 +1615,8 @@ function EquipamentosPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
             selo={gearSelo(armadura)}
             doc={gearDoc(armadura['Nome'])}
             propDoc={gearDoc(armadura['Propriedade'])}
+            ativoItem={itemDoLimite(limite, 'armadura', 0)}
+            onToggleAtivo={() => model.set('Inventario.Armadura', alternarInativoDaLinha(armadura))}
             {...gearHandlers('Inventario.Armadura', armadura, 'armadura')}
           />
           <GearCard
@@ -1552,6 +1628,8 @@ function EquipamentosPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
             selo={gearSelo(escudo)}
             doc={gearDoc(escudo['Nome'])}
             propDoc={gearDoc(escudo['Propriedade'])}
+            ativoItem={itemDoLimite(limite, 'escudo', 0)}
+            onToggleAtivo={() => model.set('Inventario.Escudo', alternarInativoDaLinha(escudo))}
             {...gearHandlers('Inventario.Escudo', escudo, 'escudo')}
           />
         </div>
@@ -1565,7 +1643,8 @@ function EquipamentosPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
           <span style={{ flex: 1 }} />
           <EditToggle edit={tesEdit} onToggle={() => setTesEdit((v) => !v)} />
         </div>
-        <ImplementosCards model={model} refs={refs} edit={tesEdit} />
+        <LimiteMagicoIndicador resultado={limite} />
+        <ImplementosCards model={model} refs={refs} edit={tesEdit} limite={limite} />
         {(() => {
           // Colunas por modo: Alterar = nome/qualidade/bônus/ações; leitura =
           // nome/equipar (qualidade vira sufixo (A)/(E)/(M) no nome — menos
@@ -1601,12 +1680,16 @@ function EquipamentosPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
                 // Borda esquerda colorida pela QUALIDADE (tipo como é na loja).
                 const tierBd = r.tier ? ITEM_TIER_BTN[r.tier].bd : 'var(--line2)'
                 const slot = gearSlotOf(r)
+                const itemLim = itemDoLimite(limite, 'tesouro', r.index)
+                const inativo = !!itemLim && !itemLim.ativo
                 return (
                   <div
                     // índice da lista salva: pode haver dois Colares iguais (#598)
                     key={r.index}
                     data-tesouro={r.nome}
+                    data-inativo={inativo ? '' : undefined}
                     style={{
+                      opacity: inativo ? 0.55 : 1,
                       display: 'grid',
                       gridTemplateColumns: cols,
                       alignItems: 'center',
@@ -1671,6 +1754,11 @@ function EquipamentosPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
                           }}
                         >
                           ({r.tier})
+                        </span>
+                      ) : null}
+                      {temControleDeAtivo(itemLim) ? (
+                        <span style={{ flex: 'none', marginLeft: 'auto' }}>
+                          <AtivoToggle compact item={itemLim} onToggle={() => model.setMany(alternarTesouro(model.fm, r.index))} />
                         </span>
                       ) : null}
                     </span>
