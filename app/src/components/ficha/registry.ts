@@ -78,6 +78,11 @@ export const ATTR_DOT_COLORS = ['#e0bd55', '#cfd3d8', '#b07a3a', '#5a5a5a']
 /** Emojis de atributo (💪💨🧠🗣️) — registro do plugin. */
 export const ATTR_EMOJI: Record<string, string> = tokens.emojis.atributo
 
+/** Ícone do monitor de RECURSO DE COMBATE declarado nas notas
+ *  (`recurso_combate::` — dados de comando do Comandante). Extensão do app:
+ *  o plugin não tem esse monitor, então não há token gerado pra ele. */
+export const RECURSO_COMBATE_ICONE = '🎲'
+
 /** Emoji da Especialidade (🎖️ medalha, igual ao autosheet) e da Maestria (🏆
  *  troféu). Centralizado aqui (não hardcodar no call-site) — usado em
  *  Competências/Perícias e Combate/Perícias (#163). */

@@ -27,6 +27,11 @@ export interface EngineModel {
       moralTemporaria: number
       em: number
       escudoDano: number
+      /** EXTENSÃO DO APP: recursos de combate declarados nas notas
+       *  (`recurso_combate::` — interativa/recursos-combate.ts), por nome
+       *  normalizado de guard (`dados_comando`). O plugin não tem: lá o guard
+       *  de um nome desconhecido dá false. */
+      combate?: Record<string, number>
     }
   }
 }
@@ -204,12 +209,21 @@ function evalRecurso(
   armaCounts?: GuardEvalContext['armaCounts'],
 ): boolean {
   if (!recursos) return false
-  const m = value.trim().match(/^([A-Za-zÁÉÍÓÚÂÊÔÇÃÕa-záéíóúâêôçãõ_]+)\s*(>=|<=|>|<|==|=)\s*(-?\d+)$/)
-  if (!m) return false
-  const atual = recursoValue(m[1]!, recursos, armaCounts)
+  const g = parseRecursoGuard(value)
+  if (!g) return false
+  const atual = recursoValue(g.nome, recursos, armaCounts)
   if (atual == null) return false
-  const threshold = Number(m[3])
-  switch (m[2]) {
+  return compararRecurso(atual, g.op, g.limiar)
+}
+
+/** `NOME<OP>N` do guard Recurso ("EM>=1", "DADOS_COMANDO>=1") → partes. */
+export function parseRecursoGuard(value: string): { nome: string; op: string; limiar: number } | null {
+  const m = value.trim().match(/^([A-Za-zÁÉÍÓÚÂÊÔÇÃÕa-záéíóúâêôçãõ_]+)\s*(>=|<=|>|<|==|=)\s*(-?\d+)$/)
+  return m ? { nome: m[1]!, op: m[2]!, limiar: Number(m[3]) } : null
+}
+
+export function compararRecurso(atual: number, op: string, threshold: number): boolean {
+  switch (op) {
     case '>=': return atual >= threshold
     case '<=': return atual <= threshold
     case '>': return atual > threshold
@@ -239,7 +253,8 @@ function recursoValue(
     case 'armas_cac_ageis': return armaCounts?.cacAgeis ?? null
     case 'armas_dist':
     case 'armas_distancia': return armaCounts?.distancia ?? null
-    default: return null
+    // Extensão do app: recurso de combate declarado nas notas do herói.
+    default: return recursos.combate?.[key] ?? null
   }
 }
 

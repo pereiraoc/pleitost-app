@@ -36,6 +36,7 @@ import { makeArmaPropsLookup, wikilinkBasename, type ArmaPropsLookup, type Engin
 import { mergeContexts } from './merge'
 import { collectCustomAtaques } from './arma-custom'
 import { isCondicaoOn } from './state'
+import { recursosCombateDoHeroi, valoresParaGuardas, type RecursoCombateDef } from './recursos-combate'
 
 export type RefDoc = (value: unknown) => VaultDoc | undefined
 
@@ -357,11 +358,18 @@ export interface InterativaComputed {
   model: EngineModel
   descriptors: EffectDescriptor[]
   catalog: ConditionCatalog
+  /** Recursos de combate declarados nas notas do herói (dados de comando…) —
+   *  o valor corrente alimenta os guards `recurso:` (recursos-combate.ts). */
+  recursosCombate: RecursoCombateDef[]
 }
 
 export function computeInterativaCtx(sources: DescriptorSources): InterativaComputed {
   const descriptors = collectDescriptors(sources)
   const model = buildEngineModel(sources.fm, descriptors)
+  const recursosCombate = recursosCombateDoHeroi(sources.fm, sources.refDoc)
+  if (recursosCombate.length) {
+    model.interativa.recursosRestantes.combate = valoresParaGuardas(sources.fm, recursosCombate)
+  }
   const catalog = conditionCatalogFromDocs(sources.condicaoDocs)
   const armaPropsLookup = armaPropsLookupFromFm(sources.fm, sources.refDoc)
   // Report 362a7f82: as armas CUSTOM entram como armas do motor (alvo dos
@@ -376,7 +384,7 @@ export function computeInterativaCtx(sources: DescriptorSources): InterativaComp
   }
   const condCtx = buildConditionContext(model.interativa.condicoesAtivas, catalog)
   const effCtx = buildEffectContext(model, descriptors, armaPropsLookup)
-  return { ctx: mergeContexts(condCtx, effCtx), model, descriptors, catalog }
+  return { ctx: mergeContexts(condCtx, effCtx), model, descriptors, catalog, recursosCombate }
 }
 
 // ──────────────────────────────────────────────────────────────────────────

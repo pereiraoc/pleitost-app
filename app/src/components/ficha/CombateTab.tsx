@@ -160,6 +160,7 @@ import {
 } from '../../interativa/useInterativaCtx'
 import { aliasDoImplemento, implementosDe, type ImplementoLinha } from '../../data/implementos'
 import { recuperacaoDaAcao, useAcoesPorPericia } from './acoes-pericia'
+import { RecursosCombateRow } from './RecursosCombate'
 
 const COMB_TABS = [
   { id: 'ataques', label: 'ATAQUES' },
@@ -3755,6 +3756,9 @@ export function CombateTab({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
       >
         <EscudoRow doc={doc} refs={refs} />
         <VidaBar doc={doc} />
+        {/* Recursos de combate declarados nas notas (dados de comando…) —
+            só aparece pra quem tem a habilidade que declara. */}
+        <RecursosCombateRow doc={doc} refs={refs} inter={inter} />
         <DefesasRow doc={doc} refs={refs} inter={inter} />
         <div>
           <div style={{ marginBottom: 16 }}>
