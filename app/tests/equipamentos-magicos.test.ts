@@ -14,8 +14,10 @@ import {
   alternarTesouro,
   baseDoNivel,
   calcularEquipamentosMagicos,
+  lerRegraLimite,
   editarTesouros,
   flagsInativosTesouros,
+  imbuicaoPassiva,
   MOTIVO,
 } from '../src/rules/equipamentos-magicos'
 import { wikiTarget } from '../src/components/ficha/hero-model'
@@ -53,7 +55,7 @@ describe('limite por nível + PRE', () => {
 })
 
 describe('o que conta (categoria vem da taxonomia da vault)', () => {
-  it('equipamento e implemento contam; consumível/qualidade/artefato/peça não', () => {
+  it('equipamento, implemento e ARTEFATO contam; consumível/qualidade/peça não', () => {
     const r = calc({
       Tesouros: [
         '[[Colar da Eloquência|Colar da Eloquência (Latim) (Adepto)]]',
@@ -68,11 +70,12 @@ describe('o que conta (categoria vem da taxonomia da vault)', () => {
     expect(r.contam.map((x) => x.nome)).toEqual([
       'Colar da Eloquência (Latim)',
       'Anel Canário',
+      'Garras do Rei-Mago',
       'Broche Artístico da Repetição',
     ])
+    expect(r.contam.find((x) => x.alvo === 'Garras do Rei-Mago')).toMatchObject({ controle: true, motivo: MOTIVO.vestido })
     const nao = Object.fromEntries(r.naoContam.map((x) => [x.alvo, x.motivo]))
     expect(nao['Ferramenta Obra-prima']).toBe(MOTIVO.qualidade)
-    expect(nao['Garras do Rei-Mago']).toBe(MOTIVO.artefato)
     expect(nao['Poção de Cura']).toBe(MOTIVO.consumivel)
     expect(nao['Item Que Não Existe']).toBe(MOTIVO.desconhecido)
   })
@@ -86,13 +89,40 @@ describe('o que conta (categoria vem da taxonomia da vault)', () => {
     expect(sem.naoContam).toEqual([expect.objectContaining({ motivo: MOTIVO.semFoco, controle: false })])
   })
 
-  it('imbuições passivas (Aço Solar) contam; obra-prima não', () => {
+  it('imbuição PASSIVA (usos: passivo nos 3 tiers = Aço Solar e Ferro Frio) não ocupa vaga nem tem botão; obra-prima também não aparece', () => {
     const r = calc({
-      Armas: { Lista: [{ Nome: '[[Espada Longa]]', Propriedade: '[[Imbuição de Aço Solar]]' }] },
+      Armas: {
+        Lista: [
+          { Nome: '[[Espada Longa]]', Propriedade: '[[Imbuição de Aço Solar]]' },
+          { Nome: '[[Espada Curta]]', Propriedade: '[[Imbuição de Ferro Frio]]', Inativo: true },
+        ],
+      },
       Armadura: { Nome: '[[Armadura Leve]]', Propriedade: '[[Armadura Obra-prima]]' },
     })
-    expect(r.contam.map((x) => x.categoria)).toEqual(['imbuicao'])
-    expect(r.naoContam).toHaveLength(0)
+    expect(r.contam).toHaveLength(0)
+    expect(r.naoContam).toHaveLength(2)
+    for (const x of r.naoContam) expect(x).toMatchObject({ controle: false, motivo: MOTIVO.imbuicaoPassiva })
+  })
+  it('critério estreito: só as duas passivas da vault; as demais imbuições seguem ativáveis', () => {
+    const doc = (n: string) => docDe(`[[${n}]]`)!
+    const passivas = ['Aço Solar', 'Ferro Frio'].map((n) => `Imbuição de ${n}`)
+    const outras = ['Ciclonal', 'Congelante', 'da Ventania', 'Enraizante', 'Explosiva', 'Flamejante', 'Hidratante', 'Incendiária', 'Mineral', 'Relampejante', 'Sísmica', 'Torrencial'].map((n) => `Imbuição ${n}`)
+    expect(passivas.every((n) => imbuicaoPassiva(doc(n)))).toBe(true)
+    expect(outras.some((n) => imbuicaoPassiva(doc(n)))).toBe(false)
+  })
+
+  it('regra do limite LIDA da nota Tesouros.md (faixas e atributo), não do código', () => {
+    const regra = lerRegraLimite(docDe('[[Tesouros]]'))
+    expect(regra).toEqual({ atributo: 'PRE', faixas: [{ aPartirDoNivel: 7, base: 7 }, { aPartirDoNivel: 4, base: 5 }, { aPartirDoNivel: 1, base: 3 }] })
+    // doc com outros números muda o limite (prova que o app lê o dado)
+    const falso = { frontmatter: { limite_equipamentos_magicos: { atributo: 'PRE', nivel_1: 2, nivel_5: 4 } } } as unknown as VaultDoc
+    const r2 = lerRegraLimite(falso)!
+    expect(r2.faixas).toEqual([{ aPartirDoNivel: 5, base: 4 }, { aPartirDoNivel: 1, base: 2 }])
+    expect(baseDoNivel(5, r2).base).toBe(4)
+    expect(calcularEquipamentosMagicos({ fm: fmCom({}), nivel: 5, pre: 1, docDe, regra: r2 }).limite).toBe(5)
+    // sem o campo: cai na tabela de reserva
+    expect(lerRegraLimite({ frontmatter: {} } as unknown as VaultDoc)).toBeUndefined()
+    expect(baseDoNivel(4, undefined).base).toBe(5)
   })
 
   it('excesso = quantos acima do limite', () => {
@@ -148,6 +178,32 @@ describe('imbuição: bônus numérico sempre, conta só com efeitos ativáveis 
   it('armadura e escudo com imbuição entram do mesmo jeito', () => {
     const r = calc({ Armadura: { Nome: '[[Armadura Leve]]', Propriedade: '[[Imbuição Flamejante]]' } })
     expect(r.contam).toHaveLength(1)
+  })
+})
+
+describe('artefato: usa espaço, com botão; inativo não concede nada', () => {
+  const garras = '[[Garras do Rei-Mago|Garras do Rei-Mago (Mestre)]]'
+  const inativar = (fm: Record<string, any>, idx: number) => ({
+    ...fm,
+    Inventario: { ...fm.Inventario, ...Object.fromEntries(alternarTesouro(fm, idx).map(([p, v]) => [p.replace('Inventario.', ''), v])) },
+  })
+  it('vestido conta 1 com controle; inativo sai da conta com o motivo', () => {
+    const lig = calc({ Tesouros: [garras] })
+    expect(lig.contam).toEqual([expect.objectContaining({ categoria: 'artefato', controle: true, motivo: MOTIVO.vestido })])
+    const des = calcularEquipamentosMagicos({ fm: inativar({ Inventario: { Tesouros: [garras] } }, 0), nivel: 1, pre: 0, docDe })
+    expect(des.contam).toHaveLength(0)
+    expect(des.naoContam).toEqual([expect.objectContaining({ ativo: false, controle: true, motivo: MOTIVO.inativo })])
+  })
+  it('motor de regras: artefato inativo para de conceder as magias que concedia', async () => {
+    const base = { ...carlos, Inventario: { ...carlos.Inventario, Tesouros: [...(carlos.Inventario.Tesouros as string[]), garras] } }
+    const idx = (base.Inventario.Tesouros as string[]).length - 1
+    const proj = async (fm: Record<string, any>) =>
+      JSON.stringify((await projectHeroRules(aplicarInativos(fm), catalog, async (id) => load(id))).projection.derivedFm)
+    const ativo = await proj(base)
+    const inativo = await proj(inativar(base, idx))
+    expect(ativo).toContain('Entorpecer')
+    expect(inativo).not.toContain('Entorpecer')
+    expect(inativo).toBe(await proj(carlos))
   })
 })
 

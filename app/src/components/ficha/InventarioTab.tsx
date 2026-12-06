@@ -126,6 +126,11 @@ function pillTextoStyle(weight: number, size: number): CSSProperties {
 /** Select transparente dentro do pill desenhado — estilos verbatim do select
  *  do design (Companion App.dc.html:636, armadura/escudo); peso/tamanho
  *  seguem o texto que o pill mostrava (nome 700/15, propriedade 500/13.5). */
+/** Imbuição desligada ("SÓ O BÔNUS"): a UI a marca em vermelho (--red). */
+function imbOff(it: ItemLimite | undefined): boolean {
+  return !!it && it.controle && !it.ativo
+}
+
 function pillSelectStyle(weight: number, size: number): CSSProperties {
   return {
     appearance: 'none',
@@ -762,6 +767,7 @@ function ArmasPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
                         <TrashBtn onClick={() => removeArma(i)} />
                       </span>
                       <span
+                        {...(imbOff(itemDoLimite(limite, 'arma', i)) ? { 'data-imbuicao-inativa': '' } : {})}
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -769,7 +775,7 @@ function ArmasPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
                           padding: '9px 13px',
                           minWidth: 0,
                           background: 'var(--panel2)',
-                          border: '1px solid var(--line2)',
+                          border: `1px solid ${imbOff(itemDoLimite(limite, 'arma', i)) ? 'var(--red)' : 'var(--line2)'}`,
                           cursor: 'pointer',
                           clipPath: clip(7),
                         }}
@@ -779,7 +785,7 @@ function ArmasPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
                           value={propBase}
                           onChange={(e) => setProp(i, e.target.value)}
                           aria-label="Propriedade da arma"
-                          style={pillSelectStyle(500, 13.5)}
+                          style={{ ...pillSelectStyle(500, 13.5), ...(imbOff(itemDoLimite(limite, 'arma', i)) ? { color: 'var(--red)' } : {}) }}
                         >
                           {/* vazio do design: ench '—' das armas adicionadas (pickArma) */}
                           <option value="">—</option>
@@ -1331,9 +1337,10 @@ function GearCard({
           </span>
           {rankOn && ench ? (
             <span
+              {...(imbOff(ativoItem) ? { 'data-imbuicao-inativa': '' } : {})}
               style={{
                 fontSize: 12.5,
-                color: 'var(--gold)',
+                color: imbOff(ativoItem) ? 'var(--red)' : 'var(--gold)',
                 fontWeight: 600,
                 whiteSpace: 'nowrap',
                 flex: 'none',

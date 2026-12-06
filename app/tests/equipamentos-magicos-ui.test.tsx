@@ -53,10 +53,10 @@ afterEach(cleanup)
 
 const semear = (fm: Record<string, unknown>) => window.localStorage.setItem(STORE_KEY, JSON.stringify({ fm, session: {} }))
 const salvo = () => JSON.parse(window.localStorage.getItem(STORE_KEY)!).fm as Record<string, any>
-function renderInventario() {
+function renderInventario(aba = 'inventario') {
   return render(
     <CatalogProvider catalog={catalog}>
-      <MemoryRouter initialEntries={[heroPath(CARLOS_ID, 'inventario')]}>
+      <MemoryRouter initialEntries={[heroPath(CARLOS_ID, aba)]}>
         <Routes>
           <Route path="/heroi/*" element={<FichaPage />} />
         </Routes>
@@ -129,5 +129,45 @@ describe('indicador do limite no inventário', () => {
     await waitFor(() => expect(Number(contagem(container)!.split('/')[0])).toBe(antes - 1))
     expect(container.querySelector('[data-arma] [data-ativo-toggle]')!.textContent).toBe('SÓ O BÔNUS')
     expect(salvo()['Inventario.Armas.Lista'][0].Inativo).toBe(true)
+  })
+})
+
+describe('imbuição desligada em VERMELHO (token --red), bônus numérico intacto', () => {
+  const RED = 'var(--red)'
+  it('inventário: pílula da imbuição e rótulo SÓ O BÔNUS ficam vermelhos; ligada não', async () => {
+    const { container } = renderInventario()
+    const toggle = await waitFor(() => {
+      const el = container.querySelector<HTMLElement>('[data-arma] [data-ativo-toggle]')
+      expect(el).toBeTruthy()
+      return el!
+    })
+    expect(container.querySelector('[data-arma] [data-imbuicao-inativa]')).toBeNull()
+    expect(toggle.style.color).not.toBe(RED)
+    fireEvent.click(toggle)
+    await waitFor(() => expect(container.querySelector('[data-arma] [data-imbuicao-inativa]')).toBeTruthy())
+    const t2 = container.querySelector<HTMLElement>('[data-arma] [data-ativo-toggle]')!
+    expect(t2.textContent).toBe('SÓ O BÔNUS')
+    expect(t2.style.color).toBe(RED)
+    expect(container.querySelector<HTMLElement>('[data-arma] [data-imbuicao-inativa]')!.style.border).toContain(RED)
+  })
+
+  it('combate: nome da imbuição e rótulo SÓ O BÔNUS em vermelho, usos somem, número do ataque não muda', async () => {
+    const modDe = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-ataque]')!.textContent!.replace(/[^+\d-]/g, '')
+    const lig = renderInventario('combate')
+    await waitFor(() => expect(lig.container.querySelector('[data-ataque]')).toBeTruthy())
+    expect(lig.container.querySelector('[data-so-bonus]')).toBeNull()
+    expect(lig.container.querySelector('[data-ataque] [data-imbuicao-inativa]')).toBeNull()
+    const antes = modDe(lig.container)
+    cleanup()
+    __resetHeroStoreMemoryForTests()
+    const arma0 = JSON.parse(fs.readFileSync(path.join(vaultDataDir, `${CARLOS_ID}.json`), 'utf8')).frontmatter.Inventario.Armas.Lista as any[]
+    semear({ 'Inventario.Armas.Lista': arma0.map((a, i) => (i === 0 ? { ...a, Inativo: true } : a)) })
+    const des = renderInventario('combate')
+    await waitFor(() => expect(des.container.querySelector('[data-ataque]')).toBeTruthy())
+    await waitFor(() => expect(des.container.querySelector('[data-so-bonus]')).toBeTruthy())
+    expect(des.container.querySelector<HTMLElement>('[data-so-bonus]')!.style.color).toBe(RED)
+    expect(des.container.querySelector<HTMLElement>('[data-ataque] [data-imbuicao-inativa]')!.style.color).toBe(RED)
+    expect(des.container.querySelector('[data-ataque]')!.textContent).not.toContain('USOS')
+    expect(modDe(des.container)).toBe(antes)
   })
 })

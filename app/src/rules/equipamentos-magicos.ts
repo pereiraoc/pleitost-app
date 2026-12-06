@@ -8,6 +8,10 @@
 //    imbuição (e não somente o bônus numérico para Ataques, etc), ela conta
 //    para seu limite de equipamentos mágicos vestidos."
 //
+// A tabela 3/5/7 + atributo é LIDA da nota (FM `limite_equipamentos_magicos`);
+// artefato vestido ocupa vaga (com botão); imbuição PASSIVA (usos: passivo —
+// Aço Solar, Ferro Frio) não ocupa vaga. Decisões do dono, 2026-12.
+//
 // O QUE É "equipamento mágico" vem da TAXONOMIA central de itens (item-taxonomy:
 // a subpasta do doc é a categoria) — nunca de lista de nomes. A POLÍTICA abaixo
 // diz o que cada categoria faz com o limite.
@@ -28,9 +32,36 @@ import { fmPath, num, str, wikiTarget } from '../components/ficha/hero-model'
 import { itemCategoria, type ItemCategoria } from '../components/compendium/item-taxonomy'
 import { linkLabel } from '../markdown/dataview-value'
 
-/** Faixas do limite BASE (sem PRE) por nível do herói. A regra só existe em
- *  prosa na vault (Tesouros.md, "### Equipamentos Mágicos") — a tabela é
- *  declarada UMA vez aqui; a ordem é do maior nível pro menor. */
+/** Regra do limite como a NOTA declara (Tesouros.md, FM `limite_equipamentos_magicos`:
+ *  `atributo: PRE`, `nivel_1: 3`, `nivel_4: 5`, `nivel_7: 7`). Faixas do maior
+ *  nível pro menor. */
+export interface RegraLimite {
+  atributo: string
+  faixas: Array<{ aPartirDoNivel: number; base: number }>
+}
+
+/** Lê a regra do doc da nota Tesouros; `undefined` se o campo faltar/estiver
+ *  inválido (aí vale a tabela de reserva abaixo). */
+export function lerRegraLimite(doc: VaultDoc | undefined): RegraLimite | undefined {
+  const raw = (doc?.frontmatter as Record<string, unknown> | undefined)?.['limite_equipamentos_magicos']
+  if (!raw || typeof raw !== 'object') return undefined
+  const o = raw as Record<string, unknown>
+  const faixas: RegraLimite['faixas'] = []
+  for (const [k, v] of Object.entries(o)) {
+    const m = /^nivel_(\d+)$/.exec(k)
+    const base = Number(v)
+    if (m && Number.isFinite(base)) faixas.push({ aPartirDoNivel: Number(m[1]), base })
+  }
+  if (!faixas.length) return undefined
+  faixas.sort((a, b) => b.aPartirDoNivel - a.aPartirDoNivel)
+  return { atributo: str(o['atributo']).trim() || 'PRE', faixas }
+}
+
+/** Nota que declara a regra (basename único na vault). */
+export const NOTA_REGRA_LIMITE = '[[Tesouros]]'
+
+/** TABELA DE RESERVA — só vale se a nota não trouxer `limite_equipamentos_magicos`.
+ *  A fonte é a nota; ordem do maior nível pro menor. */
 export const LIMITE_EQUIPAMENTOS_MAGICOS = {
   fonte: 'Sistema/Equipamento/Tesouros/Tesouros.md (### Equipamentos Mágicos)',
   faixas: [
@@ -55,7 +86,8 @@ export const POLITICA_POR_CATEGORIA: Record<ItemCategoria, PoliticaLimite> = {
   imbuicao: 'ativavel',
   qualidade: 'nao',
   consumivel: 'nao',
-  artefato: 'nao',
+  // Artefato vestido ocupa vaga (decisão do dono, 2026-12), com VESTIDO/INATIVO.
+  artefato: 'veste',
   arma: 'nao',
   escudo: 'nao',
   armadura: 'nao',
@@ -74,7 +106,7 @@ export const MOTIVO = {
   imbuicaoInativa: 'só o bônus numérico (efeitos ativáveis fora de uso)',
   qualidade: 'qualidade obra-prima (mundana)',
   consumivel: 'consumível (não é vestido)',
-  artefato: 'artefato (fora do limite)',
+  imbuicaoPassiva: 'imbuição passiva (não ocupa vaga)',
   peca: 'peça de armadura/arma (não é equipamento mágico)',
   desconhecido: 'item sem nota na vault',
   semFoco: 'implemento sem foco (só conta com foco)',
@@ -113,17 +145,18 @@ export interface ItemLimite {
 export interface ResultadoLimite {
   limite: number
   /** De onde veio: "3 (nível 1–3) + PRE 2". */
-  origem: { base: number; aPartirDoNivel: number; nivel: number; pre: number }
+  origem: { base: number; aPartirDoNivel: number; nivel: number; pre: number; atributo: string }
   contam: ItemLimite[]
   naoContam: ItemLimite[]
   /** Quanto está ACIMA do limite (0 se dentro). */
   excesso: number
 }
 
-export function baseDoNivel(nivel: number): { base: number; aPartirDoNivel: number } {
+export function baseDoNivel(nivel: number, regra?: RegraLimite): { base: number; aPartirDoNivel: number } {
   const n = Number.isFinite(nivel) ? nivel : 1
-  const f = LIMITE_EQUIPAMENTOS_MAGICOS.faixas.find((x) => n >= x.aPartirDoNivel)
-  const ultima = LIMITE_EQUIPAMENTOS_MAGICOS.faixas[LIMITE_EQUIPAMENTOS_MAGICOS.faixas.length - 1]!
+  const faixas: ReadonlyArray<{ aPartirDoNivel: number; base: number }> = regra?.faixas ?? LIMITE_EQUIPAMENTOS_MAGICOS.faixas
+  const f = faixas.find((x) => n >= x.aPartirDoNivel)
+  const ultima = faixas[faixas.length - 1]!
   const faixa = f ?? ultima
   return { base: faixa.base, aPartirDoNivel: faixa.aPartirDoNivel }
 }
@@ -240,6 +273,17 @@ function rotuloDoAlias(raw: unknown): string {
   return linkLabel(str(raw)).replace(/\s*\((Adepto|Adepta|Experiente|Mestre)\)\s*$/, '').trim() || str(raw)
 }
 
+/** Imbuição PASSIVA: `usos` = "passivo" nos três tiers da nota (sem efeito a
+ *  ativar/recarregar — só dano/bônus contínuo). Hoje: Aço Solar e Ferro Frio.
+ *  Não ocupa vaga e não tem botão (decisão do dono, 2026-12). Critério vem do
+ *  DADO, nunca de nome. */
+export function imbuicaoPassiva(doc: VaultDoc | undefined): boolean {
+  const usos = (doc?.frontmatter as Record<string, unknown> | undefined)?.['usos']
+  if (!usos || typeof usos !== 'object') return false
+  const vals = Object.values(usos as Record<string, unknown>)
+  return vals.length > 0 && vals.every((v) => /^passivo$/i.test(str(v).trim()))
+}
+
 function motivoDe(
   politica: PoliticaLimite,
   categoria: ItemCategoria,
@@ -255,7 +299,6 @@ function motivoDe(
   const porCat: Partial<Record<ItemCategoria, string>> = {
     qualidade: MOTIVO.qualidade,
     consumivel: MOTIVO.consumivel,
-    artefato: MOTIVO.artefato,
     arma: MOTIVO.peca,
     armadura: MOTIVO.peca,
     escudo: MOTIVO.peca,
@@ -270,9 +313,12 @@ export function calcularEquipamentosMagicos(input: {
   nivel: number
   pre: number
   docDe: DocDe
+  /** Regra lida da nota; omitida, é lida de `docDe(NOTA_REGRA_LIMITE)`. */
+  regra?: RegraLimite
 }): ResultadoLimite {
   const { fm, nivel, pre, docDe } = input
-  const { base, aPartirDoNivel } = baseDoNivel(nivel)
+  const regra = input.regra ?? lerRegraLimite(docDe(NOTA_REGRA_LIMITE))
+  const { base, aPartirDoNivel } = baseDoNivel(nivel, regra)
   const contam: ItemLimite[] = []
   const naoContam: ItemLimite[] = []
 
@@ -287,11 +333,12 @@ export function calcularEquipamentosMagicos(input: {
   ): void => {
     const categoria = doc ? itemCategoria(doc) : 'outro'
     const politica = POLITICA_POR_CATEGORIA[categoria]
-    const base = motivoDe(politica, categoria, ativo, Boolean(doc))
+    const passiva = categoria === 'imbuicao' && imbuicaoPassiva(doc)
+    const base = passiva ? { conta: false, motivo: MOTIVO.imbuicaoPassiva } : motivoDe(politica, categoria, ativo, Boolean(doc))
     const barrado = semRequisito !== undefined && base.conta
     const conta = base.conta && !barrado
     const motivo = barrado ? semRequisito : base.motivo
-    const controle = politica !== 'nao' && !barrado
+    const controle = politica !== 'nao' && !barrado && !passiva
     ;(conta ? contam : naoContam).push({ nome, alvo, categoria, fonte, indice, ativo, motivo, controle })
   }
 
@@ -350,7 +397,7 @@ export function calcularEquipamentosMagicos(input: {
   const limite = Math.max(0, base + Math.trunc(pre))
   return {
     limite,
-    origem: { base, aPartirDoNivel, nivel, pre },
+    origem: { base, aPartirDoNivel, nivel, pre, atributo: regra?.atributo ?? 'PRE' },
     contam,
     naoContam,
     excesso: Math.max(0, contam.length - limite),
@@ -358,9 +405,9 @@ export function calcularEquipamentosMagicos(input: {
 }
 
 /** Nível e PRE de um FM (derivado, de preferência). */
-export function nivelEPre(fm: Record<string, unknown>): { nivel: number; pre: number } {
+export function nivelEPre(fm: Record<string, unknown>, atributo = 'PRE'): { nivel: number; pre: number } {
   return {
     nivel: num(fm['Nível'] ?? fm['Nivel']) || 1,
-    pre: num(fmPath(fm, 'Atributos', 'PRE')),
+    pre: num(fmPath(fm, 'Atributos', atributo)),
   }
 }

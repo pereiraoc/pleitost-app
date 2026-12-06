@@ -2089,7 +2089,16 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
               />
             </ItemHover>
             <span style={{ fontWeight: 600, fontSize: 15, minWidth: 130 }}>
-              {`${nomeExib}${prop ? ` ${reskinName(adjetivoDaPropriedade(prop))}` : ''}${tier ? ` (${tier})` : ''}`}
+              {prop && !efeitosAtivaveisEmUso(arma) ? (
+                // imbuição desligada ("SÓ O BÔNUS"): nome da imbuição em vermelho (token --red)
+                <>
+                  {nomeExib}
+                  <span data-imbuicao-inativa="" style={{ color: 'var(--red)' }}>{` ${reskinName(adjetivoDaPropriedade(prop))}`}</span>
+                  {tier ? ` (${tier})` : ''}
+                </>
+              ) : (
+                `${nomeExib}${prop ? ` ${reskinName(adjetivoDaPropriedade(prop))}` : ''}${tier ? ` (${tier})` : ''}`
+              )}
             </span>
             {travaInt !== null ? (
               <span
@@ -2283,7 +2292,8 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
                 {prop && !efeitosAtivaveisEmUso(arma) ? (
                   <span
                     title="Imbuição fora de uso: mantém só o bônus numérico; os efeitos ativáveis estão indisponíveis"
-                    style={{ fontFamily: 'var(--mono)', fontSize: 9, letterSpacing: '.08em', color: 'var(--muted)' }}
+                    data-so-bonus=""
+                    style={{ fontFamily: 'var(--mono)', fontSize: 9, letterSpacing: '.08em', color: 'var(--red)' }}
                   >
                     {ROTULO_MAGICO.soBonus}
                   </span>
@@ -3714,11 +3724,11 @@ function HabilidadesCombatePanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs 
       }}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {caps.tecnicas ? <TecnicasPanel doc={doc} refs={refs} readOnly /> : null}
-        <AcoesPanel doc={doc} refs={refs} />
+        {caps.tecnicas ? <TecnicasPanel doc={doc} refs={refs} readOnly combate /> : null}
+        <AcoesPanel doc={doc} refs={refs} combate />
       </div>
       <div>
-        <HabilidadesArvorePanel doc={doc} refs={refs} readOnly />
+        <HabilidadesArvorePanel doc={doc} refs={refs} readOnly combate />
       </div>
     </div>
   )

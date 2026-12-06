@@ -8,6 +8,8 @@ import { useHeroModel, type HeroModel } from '../../data/useHeroModel'
 import type { VaultDoc } from '../../data/types'
 import {
   calcularEquipamentosMagicos,
+  lerRegraLimite,
+  NOTA_REGRA_LIMITE,
   nivelEPre,
   POLITICA_POR_CATEGORIA,
   ROTULO,
@@ -25,10 +27,11 @@ import type { HeroRefs } from './useHeroRefs'
 export function useLimiteMagico(doc: VaultDoc, refs: HeroRefs): { model: HeroModel; resultado: ResultadoLimite } {
   const model = useHeroModel(doc, 'inventario')
   const rules = useHeroRules(model.fm)
-  const { nivel, pre } = nivelEPre(rules?.derivedFm ?? model.fm)
+  const regra = useMemo(() => lerRegraLimite(refs.refDoc(NOTA_REGRA_LIMITE)), [refs])
+  const { nivel, pre } = nivelEPre(rules?.derivedFm ?? model.fm, regra?.atributo)
   const resultado = useMemo(
-    () => calcularEquipamentosMagicos({ fm: model.fm, nivel, pre, docDe: refs.refDoc }),
-    [model.fm, nivel, pre, refs],
+    () => calcularEquipamentosMagicos({ fm: model.fm, nivel, pre, docDe: refs.refDoc, regra }),
+    [model.fm, nivel, pre, refs, regra],
   )
   return { model, resultado }
 }
@@ -51,7 +54,7 @@ function linha(label: string, tone?: 'pos' | 'neg'): BreakdownPart {
 export function limiteTipHtml(r: ResultadoLimite): string {
   const o = r.origem
   const faixa = `base ${o.base} (a partir do nível ${o.aPartirDoNivel})`
-  const preTxt = o.pre >= 0 ? `+ PRE ${o.pre}` : `− PRE ${Math.abs(o.pre)}`
+  const preTxt = o.pre >= 0 ? `+ ${o.atributo} ${o.pre}` : `− ${o.atributo} ${Math.abs(o.pre)}`
   const item = (x: ItemLimite) => `${escapeHtml(reskinText(x.nome))} <em>— ${escapeHtml(x.motivo)}</em>`
   const parts: BreakdownPart[] = [
     linha(`<strong>${ROTULO.limite}</strong> ${r.limite} = ${faixa} ${preTxt} (nível ${o.nivel})`),
@@ -138,11 +141,12 @@ export function AtivoToggle({
     cursor: 'pointer',
     whiteSpace: 'nowrap',
     clipPath: clip(6),
-    color: item.ativo ? 'var(--accent)' : 'var(--muted)',
+    // imbuição desligada ("SÓ O BÔNUS") em vermelho; equipamento INATIVO segue esmaecido
+    color: item.ativo ? 'var(--accent)' : imbuicao ? 'var(--red)' : 'var(--muted)',
     background: item.ativo ? 'color-mix(in srgb, var(--accent) 10%, transparent)' : 'transparent',
     border: item.ativo
       ? '1px solid color-mix(in srgb,var(--accent) 45%,var(--line2))'
-      : '1px dashed var(--line2)',
+      : `1px dashed ${imbuicao ? 'var(--red)' : 'var(--line2)'}`,
   }
   return (
     <button
