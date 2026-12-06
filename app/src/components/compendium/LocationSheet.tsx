@@ -43,12 +43,7 @@ import {
   type Tier,
 } from '../../data/commerce'
 import { buildShopCandidates } from '../../data/commerce-candidates'
-import {
-  decrementProntaEntry,
-  setShopRoll,
-  useAcoesLoja,
-  useLoja,
-} from '../../data/commerce-store'
+import { setShopRoll, useAcoesLoja, useLoja } from '../../data/commerce-store'
 import { buyConsumivel, buyImplemento, buyTreasure, buyWeapon, heroOuro, type PurchaseResult } from '../../data/purchase'
 import { tipoImplementoPeloId } from '../../data/implementos'
 import { docField } from '../ficha/hero-model'
@@ -731,42 +726,31 @@ export function ComercioTab({ doc, defaultHeroId }: { doc: VaultDoc; defaultHero
     }
     const hid = selectedHero.entry.id
     const hdoc = selectedHero.doc
-    const finish = (r: PurchaseResult) => {
-      if (!r.ok) {
-        setAviso('Saldo insuficiente.')
-        return
-      }
-      decrementProntaEntry(doc.id, entry.key, entry.tier)
-      setAviso(`Comprado: ${reskinName(entry.label)} (${TIER_COLUNA[entry.tier]}). Saldo: ${formatMoeda(r.ouroRestante)}.`)
-    }
-    const pb = entry.propriedadeBase ?? ''
-    // Poção → Consumíveis (soma quantidade), não Tesouros.
-    if (entry.isPocao) {
-      finish(buyConsumivel(hid, hdoc, entry.nome, entry.tier, entry.preco))
-      return
-    }
-    // Implemento com foco (Broche Artístico da Repetição) → linha própria em
-    // Inventario.Implementos (como arma com imbuição).
-    if (entry.implTarget) {
-      const nomeDe = (id: string | undefined) =>
-        id ? (catalog.entryById.get(id)?.basename ?? id.split('/').pop() ?? id) : null
-      finish(
-        buyImplemento(
+    // O lado do HERÓI (ouro + item, no aparelho). O lado do ESTOQUE (local ou
+    // da mesa) é do store: acoes.comprar só chama isto depois que a loja
+    // aceitou a unidade.
+    const efetuar = (): PurchaseResult => {
+      const pb = entry.propriedadeBase ?? ''
+      // Poção → Consumíveis (soma quantidade), não Tesouros.
+      if (entry.isPocao) return buyConsumivel(hid, hdoc, entry.nome, entry.tier, entry.preco)
+      // Implemento com foco (Broche Artístico da Repetição) → linha própria em
+      // Inventario.Implementos (como arma com imbuição).
+      if (entry.implTarget) {
+        const nomeDe = (id: string | undefined) =>
+          id ? (catalog.entryById.get(id)?.basename ?? id.split('/').pop() ?? id) : null
+        return buyImplemento(
           hid,
           hdoc,
           { nome: nomeDe(entry.implTarget)!, foco: nomeDe(entry.imbTarget), tier: entry.tier },
           entry.preco,
-        ),
-      )
-      return
-    }
-    // #299: combo arma×imbuição/obra-prima é ARMA → Armas.Lista.
-    if (entry.armaTarget) {
-      const armaId = entry.armaTarget
-      const idxEntry = catalog.entryById.get(armaId)
-      const armaBasename = idxEntry?.basename ?? armaId.split('/').pop() ?? armaId
-      finish(
-        buyWeapon(
+        )
+      }
+      // #299: combo arma×imbuição/obra-prima é ARMA → Armas.Lista.
+      if (entry.armaTarget) {
+        const armaId = entry.armaTarget
+        const idxEntry = catalog.entryById.get(armaId)
+        const armaBasename = idxEntry?.basename ?? armaId.split('/').pop() ?? armaId
+        return buyWeapon(
           hid,
           hdoc,
           {
@@ -777,29 +761,40 @@ export function ComercioTab({ doc, defaultHeroId }: { doc: VaultDoc; defaultHero
             propriedadeBase: entry.propriedadeBase,
           },
           entry.preco,
-        ),
+        )
+      }
+      // Armadura/Escudo/Broquel obra-prima → vão pros TESOUROS como peça NÃO
+      // EQUIPADA (o herói equipa depois pelo botão "Equipar" no inventário). O
+      // nome do tesouro é a BASE (thumbBasename, ex. "Armadura Leve"), que resolve
+      // pro doc da peça — o inventário reconhece que é equipável.
+      if (
+        (pb === 'Armadura Obra-prima' || pb === 'Escudo Obra-prima' || pb === 'Broquel Obra-prima') &&
+        entry.thumbBasename
+      ) {
+        return buyTreasure(hid, hdoc, entry.thumbBasename, entry.tier, entry.preco)
+      }
+      // Implemento fundamental SEM foco → também linha de Inventario.Implementos.
+      if (tipoImplementoPeloId(entry.key) === 'fundamental') {
+        return buyImplemento(hid, hdoc, { nome: entry.nome, foco: null, tier: entry.tier }, entry.preco)
+      }
+      // Demais tesouros (equipamentos/ferramenta obra-prima). Rótulo diferente da
+      // nota = o item leva uma escolha (Ferramenta Obra-prima de <Perícia>).
+      return buyTreasure(hid, hdoc, entry.nome, entry.tier, entry.preco, entry.label !== entry.nome ? entry.label : undefined)
+    }
+    setAviso(null)
+    setGravando(true)
+    acoes
+      .comprar(entry, hid, efetuar)
+      .then(
+        (r) =>
+          setAviso(
+            r.ok
+              ? `Comprado: ${reskinName(entry.label)} (${TIER_COLUNA[entry.tier]}). Saldo: ${formatMoeda(r.ouroRestante)}.`
+              : 'Saldo insuficiente.',
+          ),
+        (err: unknown) => setAviso(`não deu pra comprar: ${err instanceof Error ? err.message : String(err)}`),
       )
-      return
-    }
-    // Armadura/Escudo/Broquel obra-prima → vão pros TESOUROS como peça NÃO
-    // EQUIPADA (o herói equipa depois pelo botão "Equipar" no inventário). O
-    // nome do tesouro é a BASE (thumbBasename, ex. "Armadura Leve"), que resolve
-    // pro doc da peça — o inventário reconhece que é equipável.
-    if (
-      (pb === 'Armadura Obra-prima' || pb === 'Escudo Obra-prima' || pb === 'Broquel Obra-prima') &&
-      entry.thumbBasename
-    ) {
-      finish(buyTreasure(hid, hdoc, entry.thumbBasename, entry.tier, entry.preco))
-      return
-    }
-    // Implemento fundamental SEM foco → também linha de Inventario.Implementos.
-    if (tipoImplementoPeloId(entry.key) === 'fundamental') {
-      finish(buyImplemento(hid, hdoc, { nome: entry.nome, foco: null, tier: entry.tier }, entry.preco))
-      return
-    }
-    // Demais tesouros (equipamentos/ferramenta obra-prima). Rótulo diferente da
-    // nota = o item leva uma escolha (Ferramenta Obra-prima de <Perícia>).
-    finish(buyTreasure(hid, hdoc, entry.nome, entry.tier, entry.preco, entry.label !== entry.nome ? entry.label : undefined))
+      .finally(() => setGravando(false))
   }
 
   // Report 2026-09-08: lojas ROLADAS antes do filtro de armas sem mão
@@ -933,7 +928,7 @@ export function ComercioTab({ doc, defaultHeroId }: { doc: VaultDoc; defaultHero
               key={e.key + e.tier}
               entry={e}
               docsById={docsById}
-              canBuy={!!selectedHero && (ouro ?? 0) >= e.preco}
+              canBuy={!!selectedHero && (ouro ?? 0) >= e.preco && !gravando}
               onBuy={() => comprar(e)}
             />
           ))}

@@ -21,10 +21,11 @@ import { InMemorySessionRepo } from '../src/data/session-repo/in-memory'
 import { SessionRepoProvider } from '../src/data/session-repo/provider'
 import { getLiveSession, setLiveSession } from '../src/data/session-repo/live-session'
 import { __setUserForTests } from '../src/data/session-repo/auth-state'
-import { __resetCommerceStoreForTests, getShopState } from '../src/data/commerce-store'
+import { __resetCommerceStoreForTests, estoqueEfetivo, getShopState } from '../src/data/commerce-store'
 import { __resetSettingsForTests } from '../src/settings'
-import { __resetSelectedCreatureForTests } from '../src/data/selected-creature-store'
-import type { LojaPublicada, SessionState } from '../src/data/session-repo/contract'
+import { __resetSelectedCreatureForTests, setSelectedCreature } from '../src/data/selected-creature-store'
+import { __resetHeroStoreMemoryForTests, getHeroEdits, writeHeroEdit } from '../src/data/hero-store'
+import type { CompraLoja, LojaPublicada, SessionCharacter, SessionState } from '../src/data/session-repo/contract'
 import type { IndexManifest, VaultDoc } from '../src/data/types'
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
@@ -80,6 +81,7 @@ beforeEach(() => {
   __resetCommerceStoreForTests()
   __resetSettingsForTests()
   __resetSelectedCreatureForTests()
+  __resetHeroStoreMemoryForTests()
 })
 afterEach(() => {
   cleanup()
@@ -211,6 +213,129 @@ describe('loja da MESA — mestre', () => {
       expect(pub.rolagemId).toBe('rol-1') // travar não é rolagem nova
     })
     await waitFor(() => expect(rerolar.disabled).toBe(true))
+  })
+})
+
+const ZUKO_ID = 'Sistema/Criaturas/Heróis/Zuko'
+
+/** Põe um herói do membro na sala (servidor + sala viva). */
+async function heroiNaMesa(repo: InMemorySessionRepo, sessId: string, memberId: string, characterPath: string): Promise<SessionCharacter> {
+  const c = await repo.insertCharacter({
+    sessionId: sessId,
+    memberId,
+    kind: 'heroi',
+    tutorCharacterId: null,
+    characterPath,
+    visibility: 'visible',
+    summary: {
+      nome: 'Zuko',
+      family: 'Heroi',
+      nivel: 1,
+      atributos: { FOR: 0, AGI: 0, INT: 0, PRE: 0 },
+      vitalidadeMax: 10,
+      stats: { defesa: 0, vigor: 0, evasao: 0, impeto: 0, movimento: 0, percepcao: 0, intuicao: 0 },
+    },
+    state: { recursosRestantes: { vitalidade: 10, moral: 0, em: 0, moralTemp: 0 }, condicoesAtivas: {}, efeitosAtivos: {}, invocacoesAtivas: {} },
+  })
+  const live = getLiveSession()!
+  setLiveSession({ ...live, characters: [...live.characters, c] })
+  return c
+}
+
+function zukoComOuro(ouro = 500) {
+  writeHeroEdit(ZUKO_ID, 'fm', 'Inventario.Ouro', ouro, { channel: 'imediato', origem: 'teste' })
+  setSelectedCreature(ZUKO_ID)
+}
+
+async function comprarAnel() {
+  fireEvent.click(await screen.findByRole('tab', { name: 'EQUIPAMENTOS' }))
+  const b = (await screen.findByRole('button', { name: 'Comprar Anel Canário' })) as HTMLButtonElement
+  await waitFor(() => expect(b.disabled).toBe(false))
+  await act(async () => {
+    fireEvent.click(b)
+  })
+}
+
+describe('compra na loja da MESA', () => {
+  it('jogador: a compra fica no state do herói dele na mesa e abate o estoque de TODOS', async () => {
+    const { repo, sessId } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 2) } })
+    const heroi = await heroiNaMesa(repo, sessId, 'p1', ZUKO_ID)
+    zukoComOuro()
+    renderLoja(repo)
+    await comprarAnel()
+    // servidor: registro de compra no state do personagem (RPC de membro existente)
+    await waitFor(async () => {
+      const c = (await repo.findCharactersBySession(sessId)).find((x) => x.id === heroi.id)!
+      expect(c.state.comprasLoja).toEqual([
+        expect.objectContaining({ localId: CANTO_ALTO_ID, rolagemId: 'rol-1', key: ANEL_ID, tier: 'A', qtd: 1 }),
+      ])
+    })
+    // o ouro sai do herói no aparelho e o estoque exibido abate
+    await waitFor(() => expect(getHeroEdits(ZUKO_ID).fm['Inventario.Ouro']).toBe(460))
+    expect(await screen.findByText('×1')).toBeTruthy()
+    // a publicação do mestre NÃO muda (jogador não escreve state.lojas)
+    expect((await repo.findSessionById(sessId))!.state.lojas![CANTO_ALTO_ID]!.pronta[0]!.quantidade).toBe(2)
+  })
+
+  it('última unidade: some da loja pra todo mundo', async () => {
+    const { repo, sessId } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 1) } })
+    await heroiNaMesa(repo, sessId, 'p1', ZUKO_ID)
+    zukoComOuro()
+    renderLoja(repo)
+    await comprarAnel()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Comprar Anel Canário' })).toBeNull())
+    expect(screen.getByText('// SEM ESTOQUE')).toBeTruthy()
+  })
+
+  it('jogador SEM herói na mesa: erro visível, nada debitado', async () => {
+    const { repo } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 2) } })
+    zukoComOuro()
+    renderLoja(repo)
+    await comprarAnel()
+    expect(await screen.findByText(/entre na sessão com um herói/)).toBeTruthy()
+    expect(getHeroEdits(ZUKO_ID).fm['Inventario.Ouro']).toBe(500)
+    expect(screen.getByText('×2')).toBeTruthy()
+  })
+
+  it('servidor recusa o registro (RLS) → erro visível, nada debitado', async () => {
+    const { repo, sessId } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 2) } })
+    await heroiNaMesa(repo, sessId, 'p1', ZUKO_ID)
+    repo.updateCharacterState = async () => {
+      throw new Error('sem permissão pra editar este personagem')
+    }
+    zukoComOuro()
+    renderLoja(repo)
+    await comprarAnel()
+    expect(await screen.findByText(/sem permissão pra editar este personagem/)).toBeTruthy()
+    expect(getHeroEdits(ZUKO_ID).fm['Inventario.Ouro']).toBe(500)
+  })
+
+  it('mestre: a compra abate direto na publicação (mesma rolagem)', async () => {
+    const { repo, sessId } = await mesa('gm-1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 2) } })
+    zukoComOuro()
+    renderLoja(repo)
+    await comprarAnel()
+    await waitFor(async () => {
+      const pub = (await repo.findSessionById(sessId))!.state.lojas![CANTO_ALTO_ID]!
+      expect(pub.pronta[0]!.quantidade).toBe(1)
+      expect(pub.rolagemId).toBe('rol-1')
+    })
+    await waitFor(() => expect(getHeroEdits(ZUKO_ID).fm['Inventario.Ouro']).toBe(460))
+  })
+
+  it('estoque efetivo = publicado − compras DA MESMA rolagem (re-rolar zera as antigas)', () => {
+    const compra = (rolagemId: string, qtd = 1): CompraLoja => ({
+      id: `c-${rolagemId}-${qtd}`,
+      localId: CANTO_ALTO_ID,
+      rolagemId,
+      key: ANEL_ID,
+      tier: 'A',
+      qtd,
+      em: '2026-12-06T11:00:00Z',
+    })
+    expect(estoqueEfetivo(lojaDoAnel('rol-1', 3), [compra('rol-1')]).pronta[0]!.quantidade).toBe(2)
+    expect(estoqueEfetivo(lojaDoAnel('rol-2', 3), [compra('rol-1'), compra('rol-1', 2)]).pronta[0]!.quantidade).toBe(3)
+    expect(estoqueEfetivo(lojaDoAnel('rol-1', 3), [compra('rol-1', 2), compra('rol-1', 2)]).pronta).toEqual([])
   })
 })
 

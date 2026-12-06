@@ -22,9 +22,10 @@ import type { ProntaEntry, EncomendaEntry, LocalType, RolledShop, Tier } from '.
 import { createStoreChannel } from './store-kit'
 import { stableStringify } from './stable-stringify'
 import { getLiveSession, setLiveSession, useLiveSelector, type LiveSession } from './session-repo/live-session'
-import type { LojaPublicada, SessionRepo } from './session-repo/contract'
-import { useSessionRepo } from './session-repo/provider'
+import type { CompraLoja, LojaPublicada, SessionCharacter, SessionRepo } from './session-repo/contract'
+import { useSessionRepo, useSessionUser } from './session-repo/provider'
 import { useIsSessionMestre } from './session-mestre'
+import type { PurchaseResult } from './purchase'
 
 export interface ShopState {
   /** Estoque atual (pronta entrega) — quantidade decrementa na compra. */
@@ -153,6 +154,38 @@ function shopDaPublicacao(pub: LojaPublicada): ShopState {
   }
 }
 
+/** Compras de JOGADORES na loja deste lugar — o state de cada personagem da
+ *  sala (CharacterState.comprasLoja; ver o contrato). */
+export function comprasDaLoja(live: LiveSession | null, locationId: string): CompraLoja[] {
+  const out: CompraLoja[] = []
+  for (const c of live?.characters ?? []) {
+    const lista = c.state?.comprasLoja
+    if (!Array.isArray(lista)) continue
+    for (const k of lista) if (k && k.localId === locationId) out.push(k)
+  }
+  return out
+}
+
+/** ESTOQUE EFETIVO da loja da mesa = publicado − Σ compras da MESMA rolagem
+ *  (re-rolar troca o rolagemId e as compras antigas param de contar). Entrada
+ *  que zera some, como no decremento local. */
+export function estoqueEfetivo(pub: LojaPublicada, compras: readonly CompraLoja[]): ShopState {
+  const base = shopDaPublicacao(pub)
+  const abate = new Map<string, number>()
+  for (const c of compras) {
+    if (c.rolagemId !== pub.rolagemId || !(c.qtd > 0)) continue
+    const k = `${c.key}|${c.tier}`
+    abate.set(k, (abate.get(k) ?? 0) + c.qtd)
+  }
+  if (abate.size === 0) return base
+  const pronta: ProntaEntry[] = []
+  for (const e of base.pronta) {
+    const q = e.quantidade - (abate.get(`${e.key}|${e.tier}`) ?? 0)
+    if (q > 0) pronta.push(q === e.quantidade ? e : { ...e, quantidade: q })
+  }
+  return { ...base, pronta }
+}
+
 /** O que ESTE aparelho mostra da loja de um lugar — e de onde vem. */
 export interface LojaVista {
   /** Estoque exibido (null = loja fechada / ainda não rolada). */
@@ -174,11 +207,12 @@ export function vistaDaLoja(p: {
   emMesa: boolean
   mestre: boolean
   publicada: LojaPublicada | null
+  compras?: readonly CompraLoja[]
   local: ShopState | null
 }): LojaVista {
   if (!p.emMesa) return { shop: p.local, fonte: 'local', publicada: false, previa: false, autoRolar: true }
   if (p.publicada) {
-    return { shop: shopDaPublicacao(p.publicada), fonte: 'mesa', publicada: true, previa: false, autoRolar: false }
+    return { shop: estoqueEfetivo(p.publicada, p.compras ?? []), fonte: 'mesa', publicada: true, previa: false, autoRolar: false }
   }
   if (p.mestre) return { shop: p.local, fonte: 'mesa', publicada: false, previa: true, autoRolar: true }
   return { shop: null, fonte: 'mesa', publicada: false, previa: false, autoRolar: false }
@@ -197,11 +231,15 @@ export function useLoja(locationId: string): LojaVista {
     useCallback((l: LiveSession | null) => lojaPublicadaDe(l, locationId), [locationId]),
     mesmoConteudo,
   )
+  const compras = useLiveSelector(
+    useCallback((l: LiveSession | null) => comprasDaLoja(l, locationId), [locationId]),
+    mesmoConteudo,
+  )
   return useMemo(
-    () => vistaDaLoja({ emMesa, mestre: roleMestre, publicada, local: getShopState(locationId) }),
+    () => vistaDaLoja({ emMesa, mestre: roleMestre, publicada, compras, local: getShopState(locationId) }),
     // `v` participa: bump do store local (rolagem/compra) relê o localStorage
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [v, emMesa, roleMestre, publicada, locationId],
+    [v, emMesa, roleMestre, publicada, compras, locationId],
   )
 }
 
@@ -253,9 +291,46 @@ export interface AcoesLoja {
   abrirNaMesa(): Promise<void>
   /** TRAVAR/DESTRAVAR a rolagem atual (re-rolar bloqueado). */
   travar(travada: boolean): Promise<void>
+  /** Compra UMA unidade de `entry` pro herói `heroiId`. `efetuar` debita o
+   *  ouro e põe o item no herói NO APARELHO (purchase.ts) — só roda depois que
+   *  o estoque compartilhado aceitou a compra (e é desfeita no estoque se o
+   *  saldo não der). Fora de sessão / prévia: decrementa o estoque local. */
+  comprar(entry: ProntaEntry, heroiId: string, efetuar: () => PurchaseResult): Promise<PurchaseResult>
 }
 
-export function acoesDaLoja(ctx: { repo: SessionRepo | null; mestre: boolean }, locationId: string): AcoesLoja {
+/** Personagem da sala onde a compra do jogador fica registrada: o herói que
+ *  está comprando, se ele está na mesa; senão o herói do jogador na mesa. */
+function personagemDoComprador(live: LiveSession, userId: string, heroiId: string): SessionCharacter | null {
+  const meus = live.characters.filter((c) => c.memberId === userId)
+  return meus.find((c) => c.characterPath === heroiId) ?? meus.find((c) => c.kind === 'heroi') ?? null
+}
+
+/** Grava a lista de compras de UM personagem (chave de topo própria do state;
+ *  a RLS do personagem deixa o dono escrever) + sala viva otimista. */
+async function gravarCompras(repo: SessionRepo, live: LiveSession, charId: string, lista: CompraLoja[]): Promise<void> {
+  await repo.updateCharacterState(charId, { comprasLoja: lista })
+  const atual = getLiveSession()?.sessionId === live.sessionId ? getLiveSession()! : live
+  setLiveSession({
+    ...atual,
+    characters: atual.characters.map((c) => (c.id === charId ? { ...c, state: { ...c.state, comprasLoja: lista } } : c)),
+  })
+}
+
+/** Publicação com UMA unidade a menos da entrada (mestre comprando). */
+function publicacaoMenosUm(pub: LojaPublicada, entry: ProntaEntry): LojaPublicada {
+  const pronta: ProntaEntry[] = []
+  for (const e of pub.pronta) {
+    if (e.key === entry.key && e.tier === entry.tier) {
+      if (e.quantidade - 1 > 0) pronta.push({ ...e, quantidade: e.quantidade - 1 })
+    } else pronta.push(e)
+  }
+  return { ...pub, pronta }
+}
+
+export function acoesDaLoja(
+  ctx: { repo: SessionRepo | null; mestre: boolean; userId?: string | null },
+  locationId: string,
+): AcoesLoja {
   /** Sala viva em que este aparelho é o mestre (null = fora de sessão). */
   const mesa = (): { repo: SessionRepo; live: LiveSession } | null => {
     const live = getLiveSession()
@@ -265,6 +340,59 @@ export function acoesDaLoja(ctx: { repo: SessionRepo | null; mestre: boolean }, 
     return { repo: ctx.repo, live }
   }
   return {
+    async comprar(entry, heroiId, efetuar) {
+      const live = getLiveSession()
+      const pub = live?.sessionId ? lojaPublicadaDe(live, locationId) : null
+      // fora de sessão, ou a PRÉVIA do mestre: estoque do aparelho
+      if (!live?.sessionId || (!pub && ctx.mestre)) {
+        const r = efetuar()
+        if (r.ok) decrementProntaEntry(locationId, entry.key, entry.tier)
+        return r
+      }
+      if (!pub) throw new Error('o mestre ainda não abriu a loja deste lugar')
+      if (!ctx.repo) throw new Error('sem servidor da sessão')
+      const repo = ctx.repo
+      const disponivel = estoqueEfetivo(pub, comprasDaLoja(live, locationId)).pronta.some(
+        (e) => e.key === entry.key && e.tier === entry.tier,
+      )
+      if (!disponivel) throw new Error('esgotou — outra compra levou o último')
+      if (ctx.mestre) {
+        // mestre: abate direto na publicação (mesma rolagem — as compras dos
+        // jogadores seguem contando); saldo curto → devolve a unidade
+        await publicarLoja(repo, live, locationId, publicacaoMenosUm(pub, entry))
+        const r = efetuar()
+        if (!r.ok) await publicarLoja(repo, getLiveSession() ?? live, locationId, pub)
+        return r
+      }
+      // jogador: registra no state do PRÓPRIO personagem (escrita que a RLS
+      // aceita; RPC que recusa vira exceção — nada de falha silenciosa)
+      const userId = ctx.userId
+      const char = userId ? personagemDoComprador(live, userId, heroiId) : null
+      if (!char) throw new Error('pra comprar na loja da mesa, entre na sessão com um herói (a compra fica registrada nele)')
+      // poda: compras de rolagens que não estão mais publicadas não contam mais
+      const vigentes = (Array.isArray(char.state?.comprasLoja) ? char.state.comprasLoja : []).filter(
+        (c) => lojaPublicadaDe(live, c.localId)?.rolagemId === c.rolagemId,
+      )
+      const compra: CompraLoja = {
+        id: novaRolagemId(),
+        localId: locationId,
+        rolagemId: pub.rolagemId,
+        key: entry.key,
+        tier: entry.tier,
+        qtd: 1,
+        em: new Date().toISOString(),
+      }
+      await gravarCompras(repo, live, char.id, [...vigentes, compra])
+      const r = efetuar()
+      if (!r.ok) {
+        // saldo não deu: a unidade volta pra loja (melhor esforço — o erro
+        // de servidor aqui não esconde o "saldo insuficiente")
+        await gravarCompras(repo, getLiveSession() ?? live, char.id, vigentes).catch((err) =>
+          console.warn('[loja] compra não desfeita no estoque da mesa:', err),
+        )
+      }
+      return r
+    },
     async rolar(rolled, localType) {
       const m = mesa()
       const pub = m && lojaPublicadaDe(m.live, locationId)
@@ -307,8 +435,13 @@ export function acoesDaLoja(ctx: { repo: SessionRepo | null; mestre: boolean }, 
 /** Ações da loja ligadas ao servidor/papel deste aparelho. */
 export function useAcoesLoja(locationId: string): AcoesLoja {
   const repo = useSessionRepo()
+  const user = useSessionUser()
+  const userId = user?.id ?? null
   const { roleMestre } = useIsSessionMestre()
-  return useMemo(() => acoesDaLoja({ repo, mestre: roleMestre }, locationId), [repo, roleMestre, locationId])
+  return useMemo(
+    () => acoesDaLoja({ repo, mestre: roleMestre, userId }, locationId),
+    [repo, roleMestre, userId, locationId],
+  )
 }
 
 /** SÓ testes: zera a memória (não o localStorage) — simula reload. */

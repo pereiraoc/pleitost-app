@@ -8,7 +8,7 @@
 // shape persistido (jsonb livre).
 import type { GroupState } from '../group-store' // extensão do app (#5, não vem do sync)
 import type { WorldId } from '../world'
-import type { EncomendaEntry, LocalType, ProntaEntry } from '../commerce' // extensão do app (lojas da mesa)
+import type { EncomendaEntry, LocalType, ProntaEntry, Tier } from '../commerce' // extensão do app (lojas da mesa)
 
 /* ── snapshot.ts ─────────────────────────────────────────────────────── */
 
@@ -66,6 +66,28 @@ export interface CharacterState {
   /** Interativa.Usos_Recursos (cargas de imbuição/propriedade por arma) — o
    *  Escudo do Mestre gasta/repõe as de NPC por aqui (2026-10-02). */
   usosRecursos?: Record<string, number>
+  /** Extensão do APP (loja da mesa, 2026-12): compras que o JOGADOR dono deste
+   *  personagem fez nas lojas publicadas pelo mestre (SessionState.lojas). O
+   *  jogador não pode escrever o state da sessão (RLS gm-only) — o state do
+   *  PRÓPRIO personagem ele pode (session_character_patch_state, chave de topo
+   *  própria, não colide com vida/condições). Todo cliente abate: estoque =
+   *  publicado − Σ compras da MESMA rolagemId. O pleitost-sync ignora. */
+  comprasLoja?: CompraLoja[]
+}
+
+/** Uma compra de jogador numa loja da mesa (ver CharacterState.comprasLoja). */
+export interface CompraLoja {
+  id: string
+  /** Lugar (id do doc de Localização) dono da loja. */
+  localId: string
+  /** Rolagem em que comprou — re-rolar troca o id e a compra deixa de abater. */
+  rolagemId: string
+  /** Entrada da pronta entrega: ProntaEntry.key + tier. */
+  key: string
+  tier: Tier
+  qtd: number
+  /** ISO. */
+  em: string
 }
 
 export type CharacterFmBlob = Record<string, unknown>

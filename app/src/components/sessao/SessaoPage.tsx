@@ -331,7 +331,11 @@ interface Fingerprints {
 function fingerprintState(state: SessionCharacter['state']): string {
   const rr = state.recursosRestantes ? { ...state.recursosRestantes } : state.recursosRestantes
   if (rr && 'rev' in rr) delete (rr as { rev?: string }).rev
-  return stableStringify({ ...state, recursosRestantes: rr })
+  // comprasLoja (loja da mesa) não sai da ficha: é gravada pelo commerce-store
+  // numa chave própria — fora da comparação, senão a montagem/backflow viam
+  // "state mudou" e re-publicavam à toa
+  const { comprasLoja: _compras, ...publicavel } = state
+  return stableStringify({ ...publicavel, recursosRestantes: rr })
 }
 function fingerprintsDoServidor(c: SessionCharacter | null): Fingerprints | null {
   if (!c) return null
