@@ -139,3 +139,6 @@ revoke all on function public.session_diario_upsert(uuid, jsonb) from public;
 revoke all on function public.session_diario_remove(uuid, text) from public;
 grant execute on function public.session_diario_upsert(uuid, jsonb) to authenticated;
 grant execute on function public.session_diario_remove(uuid, text) to authenticated;
+-- o Supabase concede EXECUTE a anon por default privileges: tirar explicitamente
+revoke execute on function public.session_diario_upsert(uuid, jsonb) from anon;
+revoke execute on function public.session_diario_remove(uuid, text) from anon;
