@@ -84,6 +84,19 @@ export function buildCharacterSummary(
   return summary
 }
 
+/** Chaves de Recursos_Restantes que já têm campo próprio no state. */
+const RESTANTES_COM_CAMPO = new Set(['Vitalidade', 'Moral', 'Moral_Temporaria', 'EM', 'Escudo_Dano'])
+
+/** Demais contadores numéricos de Recursos_Restantes (recursos de combate…). */
+export function restantesExtras(rest: Record<string, unknown>): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const [k, v] of Object.entries(rest)) {
+    if (RESTANTES_COM_CAMPO.has(k) || typeof v !== 'number' || !Number.isFinite(v)) continue
+    out[k] = v
+  }
+  return out
+}
+
 /** State (jsonb) — volátil de mesa (Interativa.*). Ausente = recurso cheio,
  *  mesma semântica do useVidaLocal. */
 export function buildCharacterState(
@@ -105,6 +118,7 @@ export function buildCharacterState(
     condicoesAtivas: (fmPath(fm, 'Interativa', 'Condicoes_Ativas') ?? {}) as Record<string, unknown>,
     efeitosAtivos: (fmPath(fm, 'Interativa', 'Efeitos_Ativos') ?? {}) as Record<string, unknown>,
     invocacoesAtivas: (fmPath(fm, 'Interativa', 'Invocacoes_Ativas') ?? {}) as Record<string, unknown>,
+    ...(Object.keys(restantesExtras(rest)).length ? { recursosCombate: restantesExtras(rest) } : {}),
     ...(fmPath(fm, 'Interativa', 'Usos_Recursos') !== undefined
       ? { usosRecursos: fmPath(fm, 'Interativa', 'Usos_Recursos') as Record<string, number> }
       : {}),

@@ -66,6 +66,11 @@ export interface CharacterState {
   /** Interativa.Usos_Recursos (cargas de imbuição/propriedade por arma) — o
    *  Escudo do Mestre gasta/repõe as de NPC por aqui (2026-10-02). */
   usosRecursos?: Record<string, number>
+  /** Extensão do APP: demais contadores de Interativa.Recursos_Restantes (os que
+   *  não têm campo próprio acima) — recursos de combate declarados por
+   *  `recurso_combate::` (Dados_Comando…) e EM_Secundaria. Sem isto o mestre
+   *  recomputava a ficha com o padrão. O pleitost-sync ignora. */
+  recursosCombate?: Record<string, number>
   /** Extensão do APP (loja da mesa, 2026-12): compras que o JOGADOR dono deste
    *  personagem fez nas lojas publicadas pelo mestre (SessionState.lojas). O
    *  jogador não pode escrever o state da sessão (RLS gm-only) — o state do

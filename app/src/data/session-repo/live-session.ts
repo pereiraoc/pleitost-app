@@ -141,6 +141,7 @@ function buildSynthDoc(c: SessionCharacter): VaultDoc {
         Moral_Temporaria: c.state.recursosRestantes?.moralTemp,
         EM: c.state.recursosRestantes?.em,
         ...(c.state.recursosRestantes?.escudoDano !== undefined ? { Escudo_Dano: c.state.recursosRestantes.escudoDano } : {}),
+        ...(c.state.recursosCombate ?? {}),
       },
       Condicoes_Ativas: c.state.condicoesAtivas ?? {},
       Efeitos_Ativos: c.state.efeitosAtivos ?? {},
