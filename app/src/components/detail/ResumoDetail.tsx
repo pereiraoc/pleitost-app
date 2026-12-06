@@ -132,7 +132,7 @@ export function ZoomPortrait({
           cursor: clickable ? 'zoom-in' : 'default',
         }}
       />
-      {zoom && full ? <Lightbox src={full} alt={alt} onClose={() => setZoom(false)} /> : null}
+      {zoom && full ? <Lightbox src={full} alt={alt} onClose={() => setZoom(false)} mural={alt ? { legenda: alt } : undefined} /> : null}
     </>
   )
 }

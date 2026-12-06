@@ -20,6 +20,7 @@ import { fichaFamiliaOf } from '../../data/familia'
 import { linkLabel, linkLabelDisplay } from '../../markdown/dataview-value'
 import { reskinName, reskinText, reskinUpper } from '../../data/reskin'
 import { retratoCover } from '../retrato'
+import { Lightbox } from '../Lightbox'
 import {
   deleteEntityImage,
   saveEntityImage,
@@ -1365,6 +1366,7 @@ export function PerfilTab({ doc }: { doc: VaultDoc }) {
   // Retrato local-first (issue #197): imagem subida no app tem precedência,
   // senão hierarquia da vault — combinação centralizada em images.ts.
   const portrait = useCreaturePortrait(doc)
+  const [portraitZoom, setPortraitZoom] = useState(false)
   // portW do renderVals (2133): 200 abaixo de 560, senão 262.
   const portW = vw < 560 ? 200 : 262
   // Sub-abas por família (#201): IDENTIDADE = biografia (plugin biografia-
@@ -1414,11 +1416,14 @@ export function PerfilTab({ doc }: { doc: VaultDoc }) {
             upload LOCAL logo abaixo (vazio pra doc da vault — layout intacto). */}
         <div style={{ width: portW, flex: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ position: 'relative', width: '100%', height: portW }}>
+          {portrait && portraitZoom ? <Lightbox src={portrait} alt={nome} onClose={() => setPortraitZoom(false)} mural={{ legenda: nome }} /> : null}
           {portrait ? (
             <img
               src={portrait}
               alt=""
+              onClick={() => setPortraitZoom(true)}
               style={{
+                cursor: 'zoom-in',
                 width: '100%',
                 height: '100%',
                 ...retratoCover,

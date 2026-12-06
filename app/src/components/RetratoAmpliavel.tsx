@@ -49,7 +49,7 @@ export function RetratoAmpliavel({
       }}
       style={style}
     >
-      {aberta ? <Lightbox src={cheia || src} alt={nome} onClose={() => setAberta(false)} /> : null}
+      {aberta ? <Lightbox src={cheia || src} alt={nome} onClose={() => setAberta(false)} mural={{ legenda: nome }} /> : null}
     </Tag>
   )
 }

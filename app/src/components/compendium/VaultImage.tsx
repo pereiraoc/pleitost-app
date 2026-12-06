@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type CSSProperties, type SyntheticEvent } 
 import { assetUrl, thumbUrl, resolveAsset, useAssetIndex } from '../../data/assets'
 import { useArquivoCifrado } from '../../data/arquivos-cifrados'
 import { Lightbox } from '../Lightbox'
-import { BotaoMural } from '../sessao/BotaoMural'
 
 interface Props {
   target: string
@@ -152,7 +151,7 @@ function Figura({
         onError={onError}
         onClick={zoom ? () => setOpen(true) : undefined}
       />
-      {zoom && open ? <Lightbox src={full} alt={alt} onClose={() => setOpen(false)} acoes={<BotaoMural target={target} legenda={legenda ?? alt} />} /> : null}
+      {zoom && open ? <Lightbox src={full} alt={alt} onClose={() => setOpen(false)} mural={{ target, legenda: legenda ?? alt }} /> : null}
     </>
   )
 }

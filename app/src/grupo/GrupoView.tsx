@@ -796,7 +796,7 @@ export function GrupoView({ groupId }: { groupId: string }) {
             ) : (
               '⚔️'
             )}
-            {imgZoom && imageUrl ? <Lightbox src={imageUrl} alt="" onClose={() => setImgZoom(false)} /> : null}
+            {imgZoom && imageUrl ? <Lightbox src={imageUrl} alt={names} onClose={() => setImgZoom(false)} mural={{ legenda: names }} /> : null}
             {isMesa && repo && sessaoAtiva?.remoteId && mestre ? (
               <label
                 title="Trocar imagem do grupo"

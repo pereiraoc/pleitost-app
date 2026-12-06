@@ -2,6 +2,7 @@
 // zoom +/−/reset, no skin do design (mono, painel de canto cortado). Alvos
 // grandes (36px) pra dedo no celular. Ícones em SVG (não dependem de glifo de
 // fonte — evita tofu). Compartilhado pelo editor de regiões e pela exploração.
+import { BotaoMural, type OrigemMural } from '../components/sessao/BotaoMural'
 import type { CSSProperties } from 'react'
 import type { UseMapView } from './useMapView'
 
@@ -87,9 +88,14 @@ export function fullscreenContainerStyle(base: CSSProperties, fullscreen: boolea
 export function MapControls({
   map,
   extra,
+  mural,
 }: {
   map: Pick<UseMapView, 'fullscreen' | 'toggleFullscreen' | 'zoomBy' | 'resetView' | 'view'>
   extra?: React.ReactNode
+  /** 📌 MURAL do mestre: manda a imagem-BASE deste mapa (sem overlays) pros
+   *  jogadores. Só passe quando a imagem é exatamente o que o GM quer mostrar
+   *  (nunca o mapa-múndi com regiões ocultas por overlay anti-spoiler). */
+  mural?: OrigemMural
 }) {
   return (
     <div
@@ -104,6 +110,7 @@ export function MapControls({
         alignItems: 'center',
       }}
     >
+      {mural ? <BotaoMural {...mural} /> : null}
       {extra}
       <button type="button" data-zoom-out="" aria-label="Diminuir zoom" onClick={() => map.zoomBy(1 / 1.3)} style={btnStyle}>
         <IconMinus />

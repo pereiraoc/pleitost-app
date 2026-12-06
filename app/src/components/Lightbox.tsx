@@ -10,6 +10,7 @@
 // trocava a seleção por baixo.
 import { useEffect, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { BotaoMural, type OrigemMural } from './sessao/BotaoMural'
 
 const OVERLAY: CSSProperties = {
   position: 'fixed',
@@ -25,7 +26,23 @@ const OVERLAY: CSSProperties = {
 
 /** `acoes`: botões por cima da imagem (ex.: 📌 MURAL do mestre). Clicar
  *  neles NÃO fecha — a faixa segura o próprio clique. */
-export function Lightbox({ src, alt, onClose, acoes }: { src: string; alt?: string; onClose: () => void; acoes?: ReactNode }) {
+/** `mural`: origem da imagem pro 📌 MURAL do mestre (só renderiza pro GM da
+ *  sessão viva — BotaoMural decide). Sem `target`, a `src` do próprio
+ *  Lightbox é a origem (sobe comprimida). `legenda` = nome real da entidade. */
+export function Lightbox({
+  src,
+  alt,
+  onClose,
+  acoes,
+  mural,
+}: {
+  src: string
+  alt?: string
+  onClose: () => void
+  acoes?: ReactNode
+  mural?: Omit<OrigemMural, 'src'> | true
+}) {
+  const origem: OrigemMural | null = mural ? (mural === true ? { src, legenda: alt || undefined } : mural.target ? mural : { ...mural, src }) : null
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
@@ -55,12 +72,13 @@ export function Lightbox({ src, alt, onClose, acoes }: { src: string; alt?: stri
           boxShadow: '0 8px 40px rgba(0,0,0,.6)',
         }}
       />
-      {acoes ? (
+      {acoes || origem ? (
         <div
           data-lightbox-acoes=""
           onClick={(e) => e.stopPropagation()}
           style={{ position: 'absolute', top: 14, right: 14, display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'default' }}
         >
+          {origem ? <BotaoMural {...origem} /> : null}
           {acoes}
         </div>
       ) : null}

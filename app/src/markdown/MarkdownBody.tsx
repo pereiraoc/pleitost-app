@@ -167,7 +167,7 @@ export function MarkdownBody({
               : typeof width === 'string' && /^\d+$/.test(width)
                 ? Number(width)
                 : undefined
-          return <VaultImage target={target} width={w} />
+          return <VaultImage target={target} width={w} zoom />
         }
         return <img src={src} alt={alt} {...rest} />
       },

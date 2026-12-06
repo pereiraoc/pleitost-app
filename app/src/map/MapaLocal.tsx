@@ -405,7 +405,7 @@ export function MapaLocal({
           {reskinName(pinoSob ?? realce ?? '').toUpperCase()}
         </span>
       ) : null}
-      <MapControls map={map} />
+      <MapControls map={map} mural={{ target: leaflet.image, legenda: entry.basename }} />
     </section>
   )
 }

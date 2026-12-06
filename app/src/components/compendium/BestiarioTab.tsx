@@ -75,7 +75,7 @@ function FiguraDaCriatura({ doc, nome }: { doc: VaultDoc | undefined; nome: stri
       ) : (
         '🐲'
       )}
-      {aberta && cheia ? <Lightbox src={cheia} alt={nome} onClose={() => setAberta(false)} /> : null}
+      {aberta && cheia ? <Lightbox src={cheia} alt={nome} onClose={() => setAberta(false)} mural={{ legenda: nome }} /> : null}
     </span>
   )
 }

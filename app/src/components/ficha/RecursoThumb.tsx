@@ -50,7 +50,7 @@ function useZoomDaFigura(big: string | null, alt: string) {
         },
       }
     : { 'aria-hidden': true, onClick: (e: ReactMouseEvent) => { e.preventDefault(); e.stopPropagation() } }
-  const portal: ReactNode = aberta && big ? <Lightbox src={big} alt={alt} onClose={() => setAberta(false)} /> : null
+  const portal: ReactNode = aberta && big ? <Lightbox src={big} alt={alt} onClose={() => setAberta(false)} mural={{ legenda: alt }} /> : null
   return { props, portal }
 }
 
