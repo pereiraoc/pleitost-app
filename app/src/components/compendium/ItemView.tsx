@@ -22,6 +22,8 @@ import { docPath } from '../../paths'
 import { COMPENDIO_KICKER } from '../layout/design-nav'
 import { pillStyle } from './MestreTables'
 import { TipProvider } from '../ficha/tooltips'
+import { Lightbox } from '../Lightbox'
+import { urlCheiaDeThumb } from '../FiguraZoom'
 import { MarkdownBody } from '../../markdown/MarkdownBody'
 import {
   itemCardHtml,
@@ -80,10 +82,13 @@ export function ItemSheet({ doc, sidebar }: { doc: VaultDoc; sidebar?: boolean }
   const temQual = categoriaTemQualidade(facet.categoria)
   const tiers: Tier[] = temQual ? [...TIERS] : [docTier(doc)]
   const html = tiers.map((t) => itemCard(doc, assets, facet, t)).join('')
+  // A carta é HTML string: o zoom da figura (.shc-img) é DELEGADO no wrapper.
+  // Lightbox na versão cheia, 📌 MURAL do mestre, legenda = nome real do doc.
+  const [ampliada, setAmpliada] = useState<string | null>(null)
   return (
     <TipProvider>
       <section className="page item-page">
-        <style>{ITEM_CARD_CSS}</style>
+        <style>{ITEM_CARD_CSS + '\n.item-page-card .shc-img{cursor:zoom-in}'}</style>
         <div className="kicker">{COMPENDIO_KICKER}</div>
         <div
           className={[
@@ -95,8 +100,13 @@ export function ItemSheet({ doc, sidebar }: { doc: VaultDoc; sidebar?: boolean }
           ]
             .filter(Boolean)
             .join(' ')}
+          onClick={(e) => {
+            const img = (e.target as HTMLElement).closest?.('img.shc-img') as HTMLImageElement | null
+            if (img?.src) setAmpliada(urlCheiaDeThumb(img.src))
+          }}
           dangerouslySetInnerHTML={{ __html: html }}
         />
+        {ampliada ? <Lightbox src={ampliada} alt={reskinName(doc.basename)} onClose={() => setAmpliada(null)} mural={{ legenda: reskinName(doc.basename) }} /> : null}
         {/* F4 (#347, report ccc57891): o CORPO da nota abaixo da carta — a
             "descrição completa" (artefatos têm tabelas de magias/restrições/
             dano por FOR no body que a carta não cobre). Mesmo padrão do

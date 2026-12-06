@@ -2,9 +2,8 @@
 // `![[Nome.png]]` da nota, layout flat de Recursos de Contextos) com a carta
 // no hover/tap, no MESMO padrão da vitrine de Comércio (ItemFigura + TipHover
 // + classes .shc-*). Sem figura na nota, mostra o emoji do Tipo.
-import { useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { useAssetIndex, assetUrlFor, resolveAsset } from '../../data/assets'
-import { Lightbox } from '../Lightbox'
+import { useZoomDaFigura } from '../FiguraZoom'
 import { TipHover } from './tooltips'
 import { ITEM_CARD_CSS } from '../item-card'
 import type { Recurso } from '../../recursos/types'
@@ -25,33 +24,6 @@ export function useRecursoImagem(r: Pick<Recurso, 'imagem'>): { small: string | 
 /** Carta do hover: figura grande + nome + resumo (texto da nota). */
 export function recursoCardHtml(r: Pick<Recurso, 'nome' | 'resumo' | 'tipo'>, big: string | null): string {
   return `<div class="shc-wrap"><div class="shc-card">${big ? `<img class="shc-img" src="${esc(big)}" alt=""/>` : ''}<div class="shc-name">${esc(r.nome)}</div><div class="shc-body"><div class="shc-h">${esc(r.tipo)}</div><p>${esc(r.resumo)}</p></div></div></div>`
-}
-
-/** CLIQUE NA FIGURA AMPLIA — e morre ali. O `stopPropagation` não é enfeite:
- *  sem ele, o clique na faixa abre/fecha o `<details>` do eixo, e o clique na
- *  miniatura TROCA O PLANO, porque ela mora dentro da linha `role="radio"`.
- *  Pelo mesmo motivo o `onActivate` do TipHover não serve aqui: ele escuta no
- *  `<span>` PAI, e o clique nunca chega lá. */
-function useZoomDaFigura(big: string | null, alt: string) {
-  const [aberta, setAberta] = useState(false)
-  const abre = (e: ReactMouseEvent | ReactKeyboardEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (big) setAberta(true)
-  }
-  const props = big
-    ? {
-        role: 'button' as const,
-        tabIndex: 0,
-        'aria-label': `Ampliar imagem de ${alt}`,
-        onClick: abre,
-        onKeyDown: (e: ReactKeyboardEvent) => {
-          if (e.key === 'Enter' || e.key === ' ') abre(e)
-        },
-      }
-    : { 'aria-hidden': true, onClick: (e: ReactMouseEvent) => { e.preventDefault(); e.stopPropagation() } }
-  const portal: ReactNode = aberta && big ? <Lightbox src={big} alt={alt} onClose={() => setAberta(false)} mural={{ legenda: alt }} /> : null
-  return { props, portal }
 }
 
 export function RecursoThumb({ r, icone, size = 40 }: { r: Recurso; icone?: string; size?: number }) {

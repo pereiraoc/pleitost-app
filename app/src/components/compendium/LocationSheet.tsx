@@ -10,6 +10,7 @@ import { getHexMapState } from '../../data/hexmap-store'
 import { InlineFieldValue } from './InlineFieldValue'
 import { MarkdownBody } from '../../markdown/MarkdownBody'
 import { VaultImage } from './VaultImage'
+import { FiguraZoom } from '../FiguraZoom'
 import { HexMapEditor } from './HexMapEditor'
 import { useWheelScrollX } from '../ficha/bits'
 import { DocRuleElements } from './RuleElements'
@@ -149,7 +150,9 @@ function RecursoCard({ name, doc }: { name: string; doc: VaultDoc | undefined })
   const img =
     doc && assets ? (docImageUrl(doc, docTier(doc), assets) ?? (byName ? assetUrl(byName) : null)) : null
   const square = (
-    <span
+    <FiguraZoom
+      src={img}
+      nome={reskinName(doc?.basename ?? name)}
       style={{
         width: 54,
         height: 54,
@@ -169,7 +172,7 @@ function RecursoCard({ name, doc }: { name: string; doc: VaultDoc | undefined })
       ) : (
         RECURSO_ICON
       )}
-    </span>
+    </FiguraZoom>
   )
   const cell = (
     <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5, width: 72, cursor: 'default' }}>
@@ -403,7 +406,7 @@ function ProntaRow({
   return (
     <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 4px', borderBottom: '1px solid var(--line)' }}>
       <TipHover html={cardHtml}>
-        <ItemFigura img={img} seloImg={seloImg} tier={entry.tier} />
+        <ItemFigura img={img} seloImg={seloImg} tier={entry.tier} nome={reskinName(entry.label)} />
       </TipHover>
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
         <span style={{ fontWeight: 600, fontSize: 13.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -425,7 +428,7 @@ function EncomendaRow({ entry, docsById }: { entry: EncomendaEntry; docsById: Ma
   return (
     <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '6px 4px', borderBottom: '1px solid var(--line)' }}>
       <TipHover html={cardHtml}>
-        <ItemFigura img={img} seloImg={seloImg} tier={entry.tier} />
+        <ItemFigura img={img} seloImg={seloImg} tier={entry.tier} nome={reskinName(entry.label)} />
       </TipHover>
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
         <span style={{ fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

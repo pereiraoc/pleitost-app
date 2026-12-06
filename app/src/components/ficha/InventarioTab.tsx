@@ -30,6 +30,7 @@ import type { ItemLimite, ResultadoLimite } from '../../rules/equipamentos-magic
 import { alternarInativoDaLinha, alternarTesouro, editarTesouros, escreverTesouros, flagsInativosTesouros } from '../../rules/equipamentos-magicos'
 import { AtivoToggle, itemDoLimite, LimiteMagicoIndicador, temControleDeAtivo, useLimiteMagico } from './limite-magico'
 import { clip, EditToggle, GoldDots, PanelTrack, TabStrip, TrackPanel } from './bits'
+import { FiguraZoom } from '../FiguraZoom'
 import { itemCategoria } from '../compendium/item-taxonomy'
 import { buildEquippedGear } from '../../data/purchase'
 import { CoinsDropdown } from './pop-panels'
@@ -585,7 +586,9 @@ function ArmasPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
                 }}
               >
                 <ItemHover doc={armaDoc} propDoc={propDoc} tier={arma.tier || 'A'} clickToOpen>
-                  <span
+                  <FiguraZoom
+                    src={img}
+                    nome={reskinName(armaDoc?.basename ?? linkLabel(str(arma.nomeRaw)))}
                     style={{
                       position: 'relative',
                       width: 96,
@@ -607,7 +610,7 @@ function ArmasPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
                     {/* Selo de obra-prima (issue #65): canto inferior DIREITO,
                         DENTRO do quadrado, menor pra não cobrir a arma. */}
                     {weaponSelo ? <SeloObraPrima url={weaponSelo} size={34} /> : null}
-                  </span>
+                  </FiguraZoom>
                 </ItemHover>
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end', flexWrap: 'wrap' }}>
@@ -721,7 +724,9 @@ function ArmasPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
                       {/* Hover na IMAGEM da propriedade → SÓ o card da propriedade
                           (conforme o tier selecionado), não a arma (#118). */}
                       <ItemHover doc={propDoc} tier={arma.tier || undefined} style={{ alignSelf: 'stretch', marginTop: 17 }}>
-                        <span
+                        <FiguraZoom
+                          src={propImg}
+                          nome={reskinName(propDoc?.basename ?? ench)}
                           style={{
                             flex: 'none',
                             width: 76,
@@ -936,8 +941,10 @@ function ImplementosCards({
                 tier={tier || 'A'}
                 clickToOpen
               >
-                <span
+                <FiguraZoom
                   data-figura-implemento=""
+                  src={img}
+                  nome={reskinName(implDoc?.basename ?? (l.nome || (l.foco ?? '')))}
                   style={{
                     position: 'relative',
                     display: 'block',
@@ -1023,8 +1030,10 @@ function ImplementosCards({
                   {/* Figura do FOCO antes do seletor, como a da imbuição na arma;
                       o hover mostra só a carta do foco. */}
                   <ItemHover doc={focoDoc} tier={tier || undefined} style={{ alignSelf: 'stretch' }}>
-                    <span
+                    <FiguraZoom
                       data-figura-foco=""
+                      src={focoImg}
+                      nome={reskinName(focoDoc?.basename ?? (l.foco ?? ''))}
                       style={{
                         flex: 'none',
                         // 76 como a imbuição da arma; encolhe em tela estreita
@@ -1253,7 +1262,9 @@ function GearCard({
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
         <ItemHover doc={doc} propDoc={propDoc} tier={tierLetter(gear['Categoria']) || undefined} clickToOpen>
-          <span
+          <FiguraZoom
+            src={img}
+            nome={reskinName(doc?.basename ?? base)}
             style={{
               position: 'relative',
               flex: 'none',
@@ -1280,7 +1291,7 @@ function GearCard({
                 → emoji placeholder (armadura não tem mapeamento base→imagem). */}
             {img ? null : badge}
             {selo ? <SeloObraPrima url={selo} size={24} /> : null}
-          </span>
+          </FiguraZoom>
         </ItemHover>
         {/* #NNN: o <select> nativo cobre TODA a área (absoluto, invisível), então
             clicar em qualquer ponto — inclusive a setinha ▾ e o espaço vazio —
@@ -1712,7 +1723,9 @@ function EquipamentosPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                       <ItemHover doc={r.doc} tier={r.tier || undefined} clickToOpen>
                         {r.img ? (
-                          <span
+                          <FiguraZoom
+                            src={r.img}
+                            nome={reskinName(r.doc?.basename ?? r.alvo)}
                             style={{
                               position: 'relative',
                               display: 'block',

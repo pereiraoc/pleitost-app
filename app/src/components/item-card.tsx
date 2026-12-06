@@ -20,6 +20,7 @@ import { formatMoeda } from '../data/moeda'
 import { reskinDescricao, reskinName, reskinText } from '../data/reskin'
 import type { VaultDoc } from '../data/types'
 import { TipHover } from './ficha/tooltips'
+import { urlCheiaDeThumb, useZoomDaFigura } from './FiguraZoom'
 import { useDetail } from '../data/detail-context'
 import { useSettings } from '../settings'
 import { createContext, useContext } from 'react'
@@ -53,11 +54,15 @@ export const TIER_STYLE: Record<Tier, { grad: string; glow: string; tint: string
 
 /** Miniatura do item numa MOLDURA metálica do tier (gradiente na borda + glow +
  *  fundo tingido) + selo de imbuição/obra-prima no canto. */
-export function ItemFigura({ img, seloImg, tier }: { img: string | null; seloImg: string | null; tier: Tier }) {
+export function ItemFigura({ img, seloImg, tier, nome }: { img: string | null; seloImg: string | null; tier: Tier; nome?: string }) {
   const t = TIER_STYLE[tier]
+  // `nome` = nome real do item: liga o zoom (Lightbox + 📌 MURAL do mestre).
+  const zoom = useZoomDaFigura(nome && img ? urlCheiaDeThumb(img) : null, nome ?? '')
   return (
     <span
+      {...(nome && img ? zoom.props : {})}
       style={{
+        cursor: nome && img ? 'zoom-in' : undefined,
         position: 'relative',
         flex: 'none',
         width: 44,
@@ -104,6 +109,7 @@ export function ItemFigura({ img, seloImg, tier }: { img: string | null; seloImg
           }}
         />
       ) : null}
+      {nome && img ? zoom.portal : null}
     </span>
   )
 }

@@ -159,6 +159,16 @@ describe('página de um Item: a CARTA (não o markdown genérico)', () => {
     )
   })
 
+  it('MURAL: clicar na figura da carta abre o Lightbox (cheia) com 📌 MURAL — legenda = nome do item', async () => {
+    const { container } = renderDoc(adaga)
+    await waitFor(() => expect(container.querySelector('.shc-card img.shc-img')).toBeTruthy(), { timeout: 3000 })
+    fireEvent.click(container.querySelector('.shc-card img.shc-img')!)
+    const box = document.querySelector('[data-lightbox]')
+    expect(box, 'lightbox').toBeTruthy()
+    expect(decodeURIComponent(box!.querySelector('img')!.getAttribute('src') ?? '')).toContain('Adaga.png')
+    expect(box!.getAttribute('aria-label')).toContain('Adaga')
+  })
+
   it('a prosa de descrição do body aparece na carta (como no tooltip)', () => {
     const espada = readDoc(
       'Sistema/Equipamento/Armas/Armas Marciais/Corpo-a-Corpo Marcial/Espada Curva',

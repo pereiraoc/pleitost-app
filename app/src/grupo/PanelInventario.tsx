@@ -35,6 +35,7 @@ import type { GroupInventoryItem } from '../data/session-repo/contract'
 import type { VaultDoc } from '../data/types'
 import { deMoeda, formatMoeda, moedaSimbolo } from '../data/moeda'
 import { reskinName, reskinText } from '../data/reskin'
+import { FiguraZoom } from '../components/FiguraZoom'
 
 const ARMAS_FOLDER = 'Sistema/Equipamento/Armas/'
 const IMBUICOES_ARMA_FOLDER = 'Sistema/Equipamento/Tesouros/Imbuições e Qualidade/Imbuições/'
@@ -837,8 +838,9 @@ export function PanelInventario({ groupId: _groupId }: { groupId: string }) {
                 <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
                   <ItemHover doc={doc} tier={tier || undefined} clickToOpen>
                     {img ? (
-                      <span
-                        aria-hidden
+                      <FiguraZoom
+                        src={img}
+                        nome={itemNome(it)}
                         style={{
                           position: 'relative',
                           display: 'block',
@@ -855,7 +857,7 @@ export function PanelInventario({ groupId: _groupId }: { groupId: string }) {
                         }}
                       >
                         {focoImg ? <SeloDoFoco img={focoImg} lado={15} /> : null}
-                      </span>
+                      </FiguraZoom>
                     ) : (
                       <span aria-hidden style={{ fontSize: 15, flex: 'none' }}>{itemEmoji(it)}</span>
                     )}
@@ -1012,8 +1014,10 @@ function PreviewChip({
           cursor: 'default',
         }}
       >
-        <span
-          aria-hidden
+        <FiguraZoom
+          src={img}
+          nome={reskinName(doc.basename)}
+          aria-hidden={img ? undefined : true}
           style={{
             width: 30,
             height: 30,
@@ -1029,7 +1033,7 @@ function PreviewChip({
           }}
         >
           {img ? <img src={img} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : '💠'}
-        </span>
+        </FiguraZoom>
         <span style={{ fontSize: 12, fontWeight: 600 }}>{reskinName(doc.basename)}</span>
       </span>
     </ItemHover>
