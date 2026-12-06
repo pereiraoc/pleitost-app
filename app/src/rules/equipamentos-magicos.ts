@@ -199,6 +199,16 @@ export function alternarInativoDaLinha(row: Record<string, unknown>): Record<str
   return Inativo === true ? resto : { ...resto, Inativo: true }
 }
 
+/** Os efeitos ATIVÁVEIS da imbuição de uma peça (arma/armadura/escudo) estão
+ *  disponíveis? Distinção que os DADOS já dão: o bônus numérico mora na linha
+ *  da peça (Bonus_Item/Defesa…), os ativáveis moram na NOTA da imbuição
+ *  (`Efeitos_Interativos` e `usos`). Imbuição em "SÓ O BÔNUS" (`Inativo: true`)
+ *  não alcança a nota pra esses fins (coleta de efeitos, usos, descanso, PDF);
+ *  o resto (nome, bônus, hover/resumo) segue. Ponto único pros consumers. */
+export function efeitosAtivaveisEmUso(row: unknown): boolean {
+  return !(row && typeof row === 'object' && (row as Record<string, unknown>)['Inativo'] === true)
+}
+
 /** FM que o MOTOR DE REGRAS enxerga: sem os tesouros e implementos inativos.
  *  Idempotente (a lista de chaves some depois de aplicada). Gear (arma/
  *  armadura/escudo) NÃO é tocado: imbuição inativa só perde os efeitos

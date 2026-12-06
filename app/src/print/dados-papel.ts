@@ -15,6 +15,7 @@ import { MOVIMENTO_BASE, RESISTENCIA_BASE, resolveResistenciaAttr } from '../gru
 import type { VaultDoc } from '../data/types'
 import { resumoDoDoc } from './resumo-doc'
 import { tesourosComImplementos } from '../data/implementos'
+import { efeitosAtivaveisEmUso } from '../rules/equipamentos-magicos'
 
 type Fm = Record<string, unknown>
 type Row = Record<string, unknown>
@@ -414,7 +415,7 @@ export function montarDadosPapel(
           .join(' · '),
         // Usos da IMBUIÇÃO da arma no tier da CATEGORIA da arma (report
         // 2026-08-16: Relampejante tem 1/10min e não marcava bolinha).
-        usos: str(r['Propriedade']).trim()
+        usos: str(r['Propriedade']).trim() && efeitosAtivaveisEmUso(r)
           ? usosPorTier(docDe(str(r['Propriedade'])), linkLabel(str(r['Categoria'])) || 'Adepto')
           : 0,
       })),

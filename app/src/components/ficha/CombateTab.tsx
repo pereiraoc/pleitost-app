@@ -34,6 +34,7 @@ import { useDocs } from '../../data/useDoc'
 import { useHeroModel } from '../../data/useHeroModel'
 import { familiaOf, familiaTemPericia, fichaFamiliaOf } from '../../data/familia'
 import { useHeroRules } from '../../rules/useHeroRules'
+import { efeitosAtivaveisEmUso, ROTULO as ROTULO_MAGICO } from '../../rules/equipamentos-magicos'
 import { SeloDoFoco, clip, TabStrip, PanelTrack, TrackPanel, ModBox, UsoDots, GoldDots } from './bits'
 import { wikiStrip } from './local-tip'
 import {
@@ -2058,7 +2059,7 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
         const mod = modBase + modApplied.delta
         const tier = tierLetter(arma['Categoria'])
         const propDoc = refs.refDoc(arma['Propriedade'])
-        const usosMaxN = tier ? usosPorTier(propDoc, tier) : null
+        const usosMaxN = tier && efeitosAtivaveisEmUso(arma) ? usosPorTier(propDoc, tier) : null
         const usoKey = `arma:${nome}|prop:${prop}`
         const usoCur = interState.usos[usoKey] !== undefined ? num(interState.usos[usoKey]) : (usosMaxN ?? 0)
         const propResumo = wikiStrip(str(docField(propDoc, 'resumo')).replace(/^"|"$/g, ''))
@@ -2275,10 +2276,18 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
               onSel={(d, n) => setArmaPropSel(d, basename, n)}
             />
             {/* Imbuição (#166): usos IDENTADO abaixo da arma + resumo do efeito. */}
-            {usosMaxN || propResumo ? (
+            {usosMaxN || propResumo || (prop && !efeitosAtivaveisEmUso(arma)) ? (
               <div
                 style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', paddingLeft: 60 }}
               >
+                {prop && !efeitosAtivaveisEmUso(arma) ? (
+                  <span
+                    title="Imbuição fora de uso: mantém só o bônus numérico; os efeitos ativáveis estão indisponíveis"
+                    style={{ fontFamily: 'var(--mono)', fontSize: 9, letterSpacing: '.08em', color: 'var(--muted)' }}
+                  >
+                    {ROTULO_MAGICO.soBonus}
+                  </span>
+                ) : null}
                 {usosMaxN ? (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
                     <span

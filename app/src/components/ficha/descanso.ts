@@ -27,6 +27,7 @@ import {
 } from './hero-model'
 import { linkLabel } from '../../markdown/dataview-value'
 import { tesourosComImplementos } from '../../data/implementos'
+import { efeitosAtivaveisEmUso } from '../../rules/equipamentos-magicos'
 
 export interface DescansoUsoItem {
   /** Key em Interativa.Usos_Recursos — MESMO formato dos consumers
@@ -72,7 +73,7 @@ export function buildDescansoUsoItems(
   const armas = (fmPath(fm, 'Inventario', 'Armas', 'Lista') ?? []) as Record<string, unknown>[]
   for (const arma of armas) {
     const prop = linkLabel(str(arma['Propriedade']))
-    if (!prop) continue
+    if (!prop || !efeitosAtivaveisEmUso(arma)) continue
     const tier = tierLetter(arma['Categoria'])
     if (!tier) continue
     const propDoc = refDoc(arma['Propriedade'])

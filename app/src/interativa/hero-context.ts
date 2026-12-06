@@ -36,6 +36,7 @@ import { makeArmaPropsLookup, wikilinkBasename, type ArmaPropsLookup, type Engin
 import { mergeContexts } from './merge'
 import { collectCustomAtaques } from './arma-custom'
 import { isCondicaoOn } from './state'
+import { efeitosAtivaveisEmUso } from '../rules/equipamentos-magicos'
 import { recursosCombateDoHeroi, valoresParaGuardas, type RecursoCombateDef } from './recursos-combate'
 
 export type RefDoc = (value: unknown) => VaultDoc | undefined
@@ -168,13 +169,16 @@ export function collectEffectTargets(fm: Record<string, unknown>): string[] {
   if (Array.isArray(armas)) {
     for (const arma of armas as Record<string, unknown>[]) {
       push(arma['Nome'])
-      push(arma['Propriedade'])
+      // Imbuição em "SÓ O BÔNUS": a nota dela (efeitos ativáveis) não entra.
+      if (efeitosAtivaveisEmUso(arma)) push(arma['Propriedade'])
     }
   }
+  const armadura = fmPath(fm, 'Inventario', 'Armadura')
+  const escudo = fmPath(fm, 'Inventario', 'Escudo')
   push(fmPath(fm, 'Inventario', 'Armadura', 'Nome'))
-  push(fmPath(fm, 'Inventario', 'Armadura', 'Propriedade'))
+  if (efeitosAtivaveisEmUso(armadura)) push(fmPath(fm, 'Inventario', 'Armadura', 'Propriedade'))
   push(fmPath(fm, 'Inventario', 'Escudo', 'Nome'))
-  push(fmPath(fm, 'Inventario', 'Escudo', 'Propriedade'))
+  if (efeitosAtivaveisEmUso(escudo)) push(fmPath(fm, 'Inventario', 'Escudo', 'Propriedade'))
   for (const t of (fmPath(fm, 'Inventario', 'Tesouros') as unknown[]) ?? []) push(t)
   for (const c of (fmPath(fm, 'Inventario', 'Consumiveis') as unknown[]) ?? []) push(c)
   for (const entry of listaEntries(fmPath(fm, 'Habilidades', 'Lista'))) out.add(entry.target)
