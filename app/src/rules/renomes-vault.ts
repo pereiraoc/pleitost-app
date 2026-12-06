@@ -57,12 +57,85 @@ function walk(v: unknown): unknown {
   return v
 }
 
+/** CONCESSÕES REVOGADAS: a vault tirou de um item/regra a concessão de uma nota
+ *  (ex.: o Colar da Eloquência não dá mais a magia Compreender Idioma, e perdeu
+ *  `usos`). A ficha salva guarda a entrada concedida (`"[[nota]]": "Tesouro.[[origem]]"`
+ *  em qualquer lista fonteada) e o contador `tes:origem|tier:X` — as duas saem
+ *  na leitura. O item no inventário e os bônus dele (`Regra.[[origem]]` em
+ *  perícias) NÃO são tocados. `nota` é o nome ATUAL; o antigo é coberto pela
+ *  tabela de renomes (a revogação roda depois do renome). */
+export const CONCESSOES_REVOGADAS: ReadonlyArray<{ origem: string; nota: string }> = [
+  { origem: 'Colar da Eloquência', nota: 'Compreender Idioma' },
+]
+
+const WIKI_SO = /^\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/
+
+function ehConcessaoRevogada(entrada: unknown): boolean {
+  if (!entrada || typeof entrada !== 'object' || Array.isArray(entrada)) return false
+  const pares = Object.entries(entrada as Record<string, unknown>)
+  if (pares.length !== 1) return false
+  const [k, v] = pares[0]!
+  if (typeof v !== 'string') return false
+  const nota = WIKI_SO.exec(k.trim())?.[1]?.trim()
+  const origem = /^Tesouro\.\[\[([^\]|]+)(?:\|[^\]]*)?\]\]$/.exec(v.trim())?.[1]?.trim()
+  if (!nota || !origem) return false
+  const atual = RENOMES_NOTAS[nota] ?? nota
+  return CONCESSOES_REVOGADAS.some((c) => c.origem === origem && c.nota === atual)
+}
+
+function revogaWalk(v: unknown): unknown {
+  if (Array.isArray(v)) {
+    let mudou = false
+    const out: unknown[] = []
+    for (const x of v) {
+      if (ehConcessaoRevogada(x)) {
+        mudou = true
+        continue
+      }
+      const n = revogaWalk(x)
+      if (n !== x) mudou = true
+      out.push(n)
+    }
+    return mudou ? out : v
+  }
+  if (v && typeof v === 'object') {
+    let mudou = false
+    const out: Record<string, unknown> = {}
+    for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+      const n = revogaWalk(x)
+      if (n !== x) mudou = true
+      out[k] = n
+    }
+    return mudou ? out : v
+  }
+  return v
+}
+
+/** Contador de usos órfão (`Interativa.Usos_Recursos["tes:origem|tier:X"]`). */
+function revogaUsos(fm: Record<string, unknown>): Record<string, unknown> {
+  const inter = fm['Interativa']
+  const usos = inter && typeof inter === 'object' ? (inter as Record<string, unknown>)['Usos_Recursos'] : null
+  if (!usos || typeof usos !== 'object') return fm
+  const prefixos = CONCESSOES_REVOGADAS.map((c) => `tes:${c.origem}|`)
+  const chaves = Object.keys(usos as Record<string, unknown>)
+  const sobra = chaves.filter((k) => !prefixos.some((p) => k.startsWith(p)))
+  if (sobra.length === chaves.length) return fm
+  const novos: Record<string, unknown> = {}
+  for (const k of sobra) novos[k] = (usos as Record<string, unknown>)[k]
+  return { ...fm, Interativa: { ...(inter as Record<string, unknown>), Usos_Recursos: novos } }
+}
+
 export function migrarRenomesDaVault(fm: Record<string, unknown>): Record<string, unknown> {
   return walk(fm) as Record<string, unknown>
+}
+
+/** Renomes + concessões revogadas (nessa ordem: a revogação casa pelo nome atual). */
+export function migrarVaultMudancas(fm: Record<string, unknown>): Record<string, unknown> {
+  return revogaUsos(revogaWalk(migrarRenomesDaVault(fm)) as Record<string, unknown>)
 }
 
 /** TODAS as migrações de leitura da ficha (essências → slots + renomes), num
  *  ponto só — os leitores do FM do herói chamam esta, nunca as soltas. */
 export function migrarFichaLegada(fm: Record<string, unknown>): Record<string, unknown> {
-  return migrarRenomesDaVault(migrarEssenciasParaSlots(fm))
+  return migrarVaultMudancas(migrarEssenciasParaSlots(fm))
 }
