@@ -22,11 +22,13 @@ import {
   MuralBucketAusenteError,
   DiarioIndisponivelError,
   type DiarioEntrada,
+  type LojaComprarResultado,
   SessionEncounterAlreadyActiveError,
   SessionEncounterNotFoundError,
   muralJaTem,
   type MuralItem,
 } from './contract'
+import type { Tier } from '../commerce'
 import { entradaParaGravar, upsertEntrada, validarDiarioEntrada } from './diario'
 
 type Row = Record<string, unknown>
@@ -277,6 +279,7 @@ export class SupabaseSessionRepo implements SessionRepo, SessionRealtime {
       | 'session_diario_remove'
       | 'session_inventario_set'
       | 'session_inventario_tirar'
+      | 'session_loja_comprar'
       | 'session_join_by_code',
       boolean
     >
@@ -321,6 +324,25 @@ export class SupabaseSessionRepo implements SessionRepo, SessionRealtime {
     for (const k of sairam) delete pool[k]
     await this.updateSessionState(sessionId, { inventarioGrupo: pool })
     return sairam
+  }
+  /** Compra atômica na loja da mesa (supabase/session-loja-comprar.sql). Sem a
+   *  função (PGRST202) → 'sem-rpc' (o commerce-store usa o registro antigo). */
+  async lojaComprar(sessionId: string, localId: string, rolagemId: string, key: string, tier: Tier): Promise<LojaComprarResultado> {
+    if (this.rpcs.session_loja_comprar === false) return { status: 'sem-rpc' }
+    const { data, error } = await this.sb.rpc('session_loja_comprar', {
+      p_session_id: sessionId,
+      p_local: localId,
+      p_rolagem: rolagemId,
+      p_key: key,
+      p_tier: tier,
+    })
+    if (!error) {
+      this.rpcs.session_loja_comprar = true
+      return typeof data === 'number' ? { status: 'ok', restante: data } : { status: 'esgotou' }
+    }
+    if (!rpcAusente(error)) fail('lojaComprar(rpc)', error)
+    this.rpcs.session_loja_comprar = false
+    return { status: 'sem-rpc' }
   }
   async muralAdd(sessionId: string, item: MuralItem): Promise<MuralItem[] | null> {
     if (this.rpcs.session_mural_add !== false) {

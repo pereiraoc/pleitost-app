@@ -10,6 +10,7 @@ import {
   muralJaTem,
   DiarioIndisponivelError,
   type DiarioEntrada,
+  type LojaComprarResultado,
   type MuralItem,
   type CharacterKind,
   type CharacterState,
@@ -30,6 +31,7 @@ import {
   type SessionRole,
   type SyncEncounterDifficulty,
 } from './contract'
+import type { Tier } from '../commerce'
 import { DIARIO_MAX_ENTRADAS, entradaParaGravar, upsertEntrada, validarDiarioEntrada } from './diario'
 
 let seq = 0
@@ -198,6 +200,28 @@ export class InMemorySessionRepo implements SessionRepo, SessionRealtime {
     sess.state = { ...sess.state, inventarioGrupo: pool }
     this.notify(sessionId)
     return sairam
+  }
+  /** SÓ testes: false = a RPC session_loja_comprar não foi aplicada (PGRST202). */
+  lojaRpc = true
+  /** Espelha session_loja_comprar: membro ou mestre; confere a rolagem; decrementa
+   *  a entrada (some ao zerar); null/'esgotou' quando não havia. */
+  async lojaComprar(sessionId: string, localId: string, rolagemId: string, key: string, tier: Tier): Promise<LojaComprarResultado> {
+    if (!this.lojaRpc) return { status: 'sem-rpc' }
+    const sess = this.sessions.get(sessionId)
+    if (!sess) throw new Error('lojaComprar: not a session member')
+    this.exigirMembro(sess, 'lojaComprar')
+    const loja = sess.state.lojas?.[localId]
+    if (!loja || loja.rolagemId !== rolagemId) return { status: 'esgotou' }
+    const idx = loja.pronta.findIndex((e) => e.key === key && e.tier === tier)
+    const qtd = idx < 0 ? 0 : loja.pronta[idx]!.quantidade
+    if (!(qtd >= 1)) return { status: 'esgotou' }
+    const pronta =
+      qtd === 1
+        ? loja.pronta.filter((_, i) => i !== idx)
+        : loja.pronta.map((e, i) => (i === idx ? { ...e, quantidade: qtd - 1 } : e))
+    sess.state = { ...sess.state, lojas: { ...sess.state.lojas, [localId]: { ...loja, pronta } } }
+    this.notify(sessionId)
+    return { status: 'ok', restante: qtd - 1 }
   }
   async setExploracao(sessionId: string, exploracao: Session['state']['exploracao']): Promise<void> {
     const sess = this.sessions.get(sessionId)

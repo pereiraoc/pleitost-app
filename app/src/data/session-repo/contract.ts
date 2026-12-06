@@ -76,7 +76,10 @@ export interface CharacterState {
    *  jogador não pode escrever o state da sessão (RLS gm-only) — o state do
    *  PRÓPRIO personagem ele pode (session_character_patch_state, chave de topo
    *  própria, não colide com vida/condições). Todo cliente abate: estoque =
-   *  publicado − Σ compras da MESMA rolagemId. O pleitost-sync ignora. */
+   *  publicado − Σ compras da MESMA rolagemId. O pleitost-sync ignora.
+   *  LEGADO: hoje a compra decrementa a publicação (SessionRepo.lojaComprar) e
+   *  este registro só é ESCRITO em servidor sem a RPC; segue sendo LIDO pra
+   *  compras antigas de rolagens ainda vigentes. */
   comprasLoja?: CompraLoja[]
 }
 
@@ -94,6 +97,9 @@ export interface CompraLoja {
   /** ISO. */
   em: string
 }
+
+/** Resultado de SessionRepo.lojaComprar. */
+export type LojaComprarResultado = { status: 'ok'; restante: number } | { status: 'esgotou' } | { status: 'sem-rpc' }
 
 export type CharacterFmBlob = Record<string, unknown>
 
@@ -375,8 +381,8 @@ export interface SessionState {
    *  no localStorage) e o jogador via um sorteio diferente do do mestre. Só o
    *  mestre escreve (updateSessionState, RLS gm-only) e o patch é por chave de
    *  topo → a ação relê o mapa no servidor e grava o mapa INTEIRO
-   *  (commerce-store.publicarLoja). Compra de jogador NÃO entra aqui: fica no
-   *  state do personagem dele (CharacterState.comprasLoja). */
+   *  (commerce-store.publicarLoja). Compra de jogador decrementa `pronta` pela RPC
+   *  SessionRepo.lojaComprar (legado: CharacterState.comprasLoja). */
   lojas?: Record<string, LojaPublicada>
 }
 
@@ -535,6 +541,14 @@ export interface SessionRepo {
    *  estavam lá. Quem puxa pra ficha só grava o que voltou — dois aparelhos
    *  puxando a mesma chave: só um recebe. Sem permissão → rejeita. */
   inventarioTirar(sessionId: string, chaves: string[]): Promise<string[]>
+  /** LOJA DA MESA: compra ATÔMICA de UMA unidade (RPC `session_loja_comprar`,
+   *  supabase/session-loja-comprar.sql; linha da sessão travada, membro ou
+   *  mestre). Confere a `rolagemId` e decrementa `state.lojas[localId].pronta`
+   *  (a entrada some ao zerar). 'ok' devolve o que restou (>= 0); 'esgotou' =
+   *  não havia (acabou / loja re-rolada); 'sem-rpc' = servidor sem a função
+   *  (PGRST202) — quem chama cai no registro antigo (CharacterState.comprasLoja).
+   *  Sem permissão → rejeita. */
+  lojaComprar(sessionId: string, localId: string, rolagemId: string, key: string, tier: Tier): Promise<LojaComprarResultado>
   findSessionById(id: string): Promise<Session | null>
   /** MURAL: sobe a imagem (JPEG já comprimido) pro bucket `mural` em
    *  `<sessionId>/<uuid>.jpg` e devolve a URL pública. Bucket ausente →

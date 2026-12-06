@@ -318,11 +318,18 @@ export interface AcoesLoja {
   garantirNaMesa(): Promise<void>
   /** TRAVAR/DESTRAVAR a rolagem atual (re-rolar bloqueado). */
   travar(travada: boolean): Promise<void>
-  /** Compra UMA unidade de `entry` pro herói `heroiId`. `efetuar` debita o
-   *  ouro e põe o item no herói NO APARELHO (purchase.ts) — só roda depois que
-   *  o estoque compartilhado aceitou a compra (e é desfeita no estoque se o
-   *  saldo não der). Fora de sessão / prévia: decrementa o estoque local. */
-  comprar(entry: ProntaEntry, heroiId: string, efetuar: () => PurchaseResult): Promise<PurchaseResult>
+  /** Compra UMA unidade de `entry` pro herói `heroiId`. `ouroDoHeroi`
+   *  confere o saldo ANTES de tocar no estoque compartilhado (a RPC não tem
+   *  devolução); `efetuar` debita o ouro e põe o item no herói NO APARELHO
+   *  (purchase.ts) — só roda depois que o estoque aceitou a unidade. Jogador na
+   *  mesa: RPC atômica `session_loja_comprar` (esgotou/re-rolada → erro, nada
+   *  debitado). Fora de sessão / prévia: decrementa o estoque local. */
+  comprar(
+    entry: ProntaEntry,
+    heroiId: string,
+    efetuar: () => PurchaseResult,
+    ouroDoHeroi: () => number,
+  ): Promise<PurchaseResult>
 }
 
 /** Personagem da sala onde a compra do jogador fica registrada: o herói que
@@ -343,6 +350,22 @@ async function gravarCompras(repo: SessionRepo, live: LiveSession, charId: strin
   })
 }
 
+/** Sala viva otimista após a RPC: a entrada passa a ter `restante` unidades
+ *  (valor ABSOLUTO do servidor — idempotente com o realtime; 0 = some). */
+function aplicarRestanteNaSala(live: LiveSession, locationId: string, entry: ProntaEntry, restante: number): void {
+  const atual = getLiveSession()?.sessionId === live.sessionId ? getLiveSession()! : live
+  const pub = lojaPublicadaDe(atual, locationId)
+  if (!pub) return
+  const pronta: ProntaEntry[] = []
+  for (const e of pub.pronta) {
+    if (e.key === entry.key && e.tier === entry.tier) {
+      if (restante > 0) pronta.push({ ...e, quantidade: restante })
+    } else pronta.push(e)
+  }
+  const lojas = { ...(atual.state?.lojas ?? {}), [locationId]: { ...pub, pronta } }
+  setLiveSession({ ...atual, state: { ...(atual.state ?? {}), lojas } })
+}
+
 /** Publicação com UMA unidade a menos da entrada (mestre comprando). */
 function publicacaoMenosUm(pub: LojaPublicada, entry: ProntaEntry): LojaPublicada {
   const pronta: ProntaEntry[] = []
@@ -352,6 +375,47 @@ function publicacaoMenosUm(pub: LojaPublicada, entry: ProntaEntry): LojaPublicad
     } else pronta.push(e)
   }
   return { ...pub, pronta }
+}
+
+/** CAMINHO ANTIGO (servidor sem session_loja_comprar): registra a compra no state
+ *  do PRÓPRIO personagem (escrita que a RLS aceita; recusa vira exceção) — todo
+ *  cliente abate estoque = publicado − Σ compras da mesma rolagemId. Sem trava
+ *  (dois jogadores podem levar a última unidade). */
+async function comprarPorRegistro(
+  repo: SessionRepo,
+  live: LiveSession,
+  userId: string | null,
+  locationId: string,
+  pub: LojaPublicada,
+  entry: ProntaEntry,
+  heroiId: string,
+  efetuar: () => PurchaseResult,
+): Promise<PurchaseResult> {
+  const char = userId ? personagemDoComprador(live, userId, heroiId) : null
+  if (!char) throw new Error('pra comprar na loja da mesa, entre na sessão com um herói (a compra fica registrada nele)')
+  // poda: compras de rolagens que não estão mais publicadas não contam mais
+  const vigentes = (Array.isArray(char.state?.comprasLoja) ? char.state.comprasLoja : []).filter(
+    (c) => lojaPublicadaDe(live, c.localId)?.rolagemId === c.rolagemId,
+  )
+  const compra: CompraLoja = {
+    id: novaRolagemId(),
+    localId: locationId,
+    rolagemId: pub.rolagemId,
+    key: entry.key,
+    tier: entry.tier,
+    qtd: 1,
+    em: new Date().toISOString(),
+  }
+  await gravarCompras(repo, live, char.id, [...vigentes, compra])
+  const r = efetuar()
+  if (!r.ok) {
+    // saldo não deu: a unidade volta pra loja (melhor esforço — o erro
+    // de servidor aqui não esconde o "saldo insuficiente")
+    await gravarCompras(repo, getLiveSession() ?? live, char.id, vigentes).catch((err) =>
+      console.warn('[loja] compra não desfeita no estoque da mesa:', err),
+    )
+  }
+  return r
 }
 
 export function acoesDaLoja(
@@ -387,7 +451,7 @@ export function acoesDaLoja(
     )
   }
   return {
-    async comprar(entry, heroiId, efetuar) {
+    async comprar(entry, heroiId, efetuar, ouroDoHeroi) {
       const live = getLiveSession()
       const pub = live?.sessionId ? lojaPublicadaDe(live, locationId) : null
       // fora de sessão, ou a PRÉVIA do mestre: estoque do aparelho
@@ -411,34 +475,17 @@ export function acoesDaLoja(
         if (!r.ok) await publicarLoja(repo, getLiveSession() ?? live, locationId, pub)
         return r
       }
-      // jogador: registra no state do PRÓPRIO personagem (escrita que a RLS
-      // aceita; RPC que recusa vira exceção — nada de falha silenciosa)
-      const userId = ctx.userId
-      const char = userId ? personagemDoComprador(live, userId, heroiId) : null
-      if (!char) throw new Error('pra comprar na loja da mesa, entre na sessão com um herói (a compra fica registrada nele)')
-      // poda: compras de rolagens que não estão mais publicadas não contam mais
-      const vigentes = (Array.isArray(char.state?.comprasLoja) ? char.state.comprasLoja : []).filter(
-        (c) => lojaPublicadaDe(live, c.localId)?.rolagemId === c.rolagemId,
-      )
-      const compra: CompraLoja = {
-        id: novaRolagemId(),
-        localId: locationId,
-        rolagemId: pub.rolagemId,
-        key: entry.key,
-        tier: entry.tier,
-        qtd: 1,
-        em: new Date().toISOString(),
+      // jogador: se o saldo não der, nem toca no estoque (a RPC não tem devolução)
+      const ouro = ouroDoHeroi()
+      if (ouro < entry.preco) return { ok: false, reason: 'ouro-insuficiente', ouroRestante: ouro }
+      const res = await repo.lojaComprar(live.sessionId, locationId, pub.rolagemId, entry.key, entry.tier)
+      if (res.status === 'esgotou') throw new Error('esgotou — outra compra levou o último, ou o mestre re-rolou a loja')
+      if (res.status === 'ok') {
+        aplicarRestanteNaSala(live, locationId, entry, res.restante)
+        return efetuar()
       }
-      await gravarCompras(repo, live, char.id, [...vigentes, compra])
-      const r = efetuar()
-      if (!r.ok) {
-        // saldo não deu: a unidade volta pra loja (melhor esforço — o erro
-        // de servidor aqui não esconde o "saldo insuficiente")
-        await gravarCompras(repo, getLiveSession() ?? live, char.id, vigentes).catch((err) =>
-          console.warn('[loja] compra não desfeita no estoque da mesa:', err),
-        )
-      }
-      return r
+      // servidor SEM a RPC (PGRST202): caminho antigo, registro em comprasLoja
+      return comprarPorRegistro(repo, live, ctx.userId ?? null, locationId, pub, entry, heroiId, efetuar)
     },
     async rolar(rolled, localType) {
       const m = mesa()

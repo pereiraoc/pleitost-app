@@ -21,7 +21,7 @@ import { InMemorySessionRepo } from '../src/data/session-repo/in-memory'
 import { SessionRepoProvider } from '../src/data/session-repo/provider'
 import { getLiveSession, setLiveSession } from '../src/data/session-repo/live-session'
 import { __setUserForTests } from '../src/data/session-repo/auth-state'
-import { __resetCommerceStoreForTests, estoqueEfetivo, getShopState } from '../src/data/commerce-store'
+import { __resetCommerceStoreForTests, acoesDaLoja, comprasDaLoja, estoqueEfetivo, getShopState } from '../src/data/commerce-store'
 import { __resetSettingsForTests } from '../src/settings'
 import { __resetSelectedCreatureForTests, setSelectedCreature } from '../src/data/selected-creature-store'
 import { __resetHeroStoreMemoryForTests, getHeroEdits, writeHeroEdit } from '../src/data/hero-store'
@@ -98,6 +98,8 @@ async function mesa(userId: string, state: SessionState = {}) {
   // o Modo Mestre segue o papel na sala (#440 — o AppShell força; aqui direto)
   if (userId === 'gm-1') window.localStorage.setItem('pleitost.settings.mestre', 'true')
   __resetSettingsForTests()
+  // jogador = MEMBRO da mesa (a RPC da loja exige membro ou mestre)
+  if (userId !== 'gm-1') await repo.joinSessionByCode('LJ1', { userId, displayName: userId })
   repo.actingUserId = userId
   return { repo, sessId: sess.id }
 }
@@ -291,24 +293,21 @@ async function comprarAnel() {
 }
 
 describe('compra na loja da MESA', () => {
-  it('jogador: a compra fica no state do herói dele na mesa e abate o estoque de TODOS', async () => {
+  it('jogador: a compra DECREMENTA a publicação (RPC atômica) e abate o estoque de TODOS', async () => {
     const { repo, sessId } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 2) } })
     const heroi = await heroiNaMesa(repo, sessId, 'p1', ZUKO_ID)
     zukoComOuro()
     renderLoja(repo)
     await comprarAnel()
-    // servidor: registro de compra no state do personagem (RPC de membro existente)
+    // servidor: a publicação perdeu uma unidade; NADA gravado no personagem
     await waitFor(async () => {
-      const c = (await repo.findCharactersBySession(sessId)).find((x) => x.id === heroi.id)!
-      expect(c.state.comprasLoja).toEqual([
-        expect.objectContaining({ localId: CANTO_ALTO_ID, rolagemId: 'rol-1', key: ANEL_ID, tier: 'A', qtd: 1 }),
-      ])
+      expect((await repo.findSessionById(sessId))!.state.lojas![CANTO_ALTO_ID]!.pronta[0]!.quantidade).toBe(1)
     })
+    const c = (await repo.findCharactersBySession(sessId)).find((x) => x.id === heroi.id)!
+    expect(c.state.comprasLoja).toBeUndefined()
     // o ouro sai do herói no aparelho e o estoque exibido abate
     await waitFor(() => expect(getHeroEdits(ZUKO_ID).fm['Inventario.Ouro']).toBe(460))
     expect(await screen.findByText('×1')).toBeTruthy()
-    // a publicação do mestre NÃO muda (jogador não escreve state.lojas)
-    expect((await repo.findSessionById(sessId))!.state.lojas![CANTO_ALTO_ID]!.pronta[0]!.quantidade).toBe(2)
   })
 
   it('última unidade: some da loja pra todo mundo', async () => {
@@ -319,28 +318,18 @@ describe('compra na loja da MESA', () => {
     await comprarAnel()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Comprar Anel Canário' })).toBeNull())
     expect(screen.getByText('// SEM ESTOQUE')).toBeTruthy()
+    expect((await repo.findSessionById(sessId))!.state.lojas![CANTO_ALTO_ID]!.pronta).toEqual([])
   })
 
-  it('jogador SEM herói na mesa: erro visível, nada debitado', async () => {
+  it('servidor recusa a RPC (não é membro / erro) → erro visível, nada debitado', async () => {
     const { repo } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 2) } })
-    zukoComOuro()
-    renderLoja(repo)
-    await comprarAnel()
-    expect(await screen.findByText(/entre na sessão com um herói/)).toBeTruthy()
-    expect(getHeroEdits(ZUKO_ID).fm['Inventario.Ouro']).toBe(500)
-    expect(screen.getByText('×2')).toBeTruthy()
-  })
-
-  it('servidor recusa o registro (RLS) → erro visível, nada debitado', async () => {
-    const { repo, sessId } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 2) } })
-    await heroiNaMesa(repo, sessId, 'p1', ZUKO_ID)
-    repo.updateCharacterState = async () => {
-      throw new Error('sem permissão pra editar este personagem')
+    repo.lojaComprar = async () => {
+      throw new Error('not a session member')
     }
     zukoComOuro()
     renderLoja(repo)
     await comprarAnel()
-    expect(await screen.findByText(/sem permissão pra editar este personagem/)).toBeTruthy()
+    expect(await screen.findByText(/not a session member/)).toBeTruthy()
     expect(getHeroEdits(ZUKO_ID).fm['Inventario.Ouro']).toBe(500)
   })
 
@@ -370,6 +359,116 @@ describe('compra na loja da MESA', () => {
     expect(estoqueEfetivo(lojaDoAnel('rol-1', 3), [compra('rol-1')]).pronta[0]!.quantidade).toBe(2)
     expect(estoqueEfetivo(lojaDoAnel('rol-2', 3), [compra('rol-1'), compra('rol-1', 2)]).pronta[0]!.quantidade).toBe(3)
     expect(estoqueEfetivo(lojaDoAnel('rol-1', 3), [compra('rol-1', 2), compra('rol-1', 2)]).pronta).toEqual([])
+  })
+})
+
+const acoesDoJogador = (repo: InMemorySessionRepo, userId: string) =>
+  acoesDaLoja({ repo, mestre: false, userId }, CANTO_ALTO_ID)
+const ENTRADA_ANEL = lojaDoAnel().pronta[0]!
+/** Sala viva do jogador = a publicação como ele a leu (pode estar defasada). */
+const liveComLoja = (sessId: string, loja: LojaPublicada) =>
+  setLiveSession({ sessionId: sessId, state: { lojas: { [CANTO_ALTO_ID]: loja } }, gmUserId: 'gm-1', characters: [], members: [], encounters: [] })
+
+describe('compra atômica (session_loja_comprar)', () => {
+  it('dois jogadores disputam a ÚLTIMA unidade: só um leva, o outro vê erro e não é debitado', async () => {
+    const loja = lojaDoAnel('rol-1', 1)
+    const { repo, sessId } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: loja } })
+    await repo.joinSessionByCode('LJ1', { userId: 'p2', displayName: 'p2' })
+    const efetuar1 = vi.fn(() => ({ ok: true, ouroRestante: 460 }))
+    const efetuar2 = vi.fn(() => ({ ok: true, ouroRestante: 460 }))
+    const saldo = () => 500
+    const r1 = await acoesDoJogador(repo, 'p1').comprar(ENTRADA_ANEL, 'h1', efetuar1, saldo)
+    expect(r1.ok).toBe(true)
+    // o p2 ainda vê a loja com 1 unidade (sala viva defasada)
+    liveComLoja(sessId, loja)
+    await expect(acoesDoJogador(repo, 'p2').comprar(ENTRADA_ANEL, 'h2', efetuar2, saldo)).rejects.toThrow(/esgotou/)
+    expect(efetuar1).toHaveBeenCalledTimes(1)
+    expect(efetuar2).not.toHaveBeenCalled()
+    expect((await repo.findSessionById(sessId))!.state.lojas![CANTO_ALTO_ID]!.pronta).toEqual([])
+  })
+
+  it('quem não é membro nem mestre é recusado pela RPC (mesma regra do SQL)', async () => {
+    const { repo, sessId } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 2) } })
+    repo.actingUserId = 'intruso'
+    await expect(repo.lojaComprar(sessId, CANTO_ALTO_ID, 'rol-1', ANEL_ID, 'A')).rejects.toThrow(/not a session member/)
+    repo.actingUserId = 'gm-1' // o mestre também pode
+    await expect(repo.lojaComprar(sessId, CANTO_ALTO_ID, 'rol-1', ANEL_ID, 'A')).resolves.toEqual({ status: 'ok', restante: 1 })
+  })
+
+  it('rolagem trocada (mestre re-rolou) → erro e nada debitado', async () => {
+    const { repo, sessId } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-2', 3) } })
+    liveComLoja(sessId, lojaDoAnel('rol-1', 3)) // o jogador ainda tem a rolagem velha
+    const efetuar = vi.fn(() => ({ ok: true, ouroRestante: 0 }))
+    await expect(acoesDoJogador(repo, 'p1').comprar(ENTRADA_ANEL, 'h1', efetuar, () => 500)).rejects.toThrow(/re-rol/)
+    expect(efetuar).not.toHaveBeenCalled()
+    expect((await repo.findSessionById(sessId))!.state.lojas![CANTO_ALTO_ID]!.pronta[0]!.quantidade).toBe(3)
+  })
+
+  it('saldo insuficiente: NÃO chama a RPC (nada a desfazer) e devolve ok:false', async () => {
+    const { repo, sessId } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 2) } })
+    const espia = vi.spyOn(repo, 'lojaComprar')
+    const efetuar = vi.fn(() => ({ ok: true, ouroRestante: 0 }))
+    const r = await acoesDoJogador(repo, 'p1').comprar(ENTRADA_ANEL, 'h1', efetuar, () => 0)
+    expect(r).toEqual({ ok: false, reason: 'ouro-insuficiente', ouroRestante: 0 })
+    expect(espia).not.toHaveBeenCalled()
+    expect(efetuar).not.toHaveBeenCalled()
+    expect((await repo.findSessionById(sessId))!.state.lojas![CANTO_ALTO_ID]!.pronta[0]!.quantidade).toBe(2)
+  })
+
+  it('servidor SEM a RPC (PGRST202): cai no registro antigo em comprasLoja', async () => {
+    const { repo, sessId } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 2) } })
+    repo.lojaRpc = false
+    const heroi = await heroiNaMesa(repo, sessId, 'p1', ZUKO_ID)
+    const efetuar = vi.fn(() => ({ ok: true, ouroRestante: 460 }))
+    const r = await acoesDoJogador(repo, 'p1').comprar(ENTRADA_ANEL, ZUKO_ID, efetuar, () => 500)
+    expect(r.ok).toBe(true)
+    const c = (await repo.findCharactersBySession(sessId)).find((x) => x.id === heroi.id)!
+    expect(c.state.comprasLoja).toEqual([
+      expect.objectContaining({ localId: CANTO_ALTO_ID, rolagemId: 'rol-1', key: ANEL_ID, tier: 'A', qtd: 1 }),
+    ])
+    // a publicação não mudou: quem abate é o registro
+    expect((await repo.findSessionById(sessId))!.state.lojas![CANTO_ALTO_ID]!.pronta[0]!.quantidade).toBe(2)
+  })
+
+  it('fallback sem herói na mesa: erro visível, efetuar não roda', async () => {
+    const { repo } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 2) } })
+    repo.lojaRpc = false
+    const efetuar = vi.fn(() => ({ ok: true, ouroRestante: 0 }))
+    await expect(acoesDoJogador(repo, 'p1').comprar(ENTRADA_ANEL, 'h1', efetuar, () => 500)).rejects.toThrow(/entre na sessão com um herói/)
+    expect(efetuar).not.toHaveBeenCalled()
+  })
+
+  it('compra LEGADA (comprasLoja de rolagem vigente) segue abatendo UMA vez; a RPC não a conta em dobro', async () => {
+    // publicado 3, uma compra legada na mesma rolagem → efetivo 2
+    const legada: CompraLoja = { id: 'c1', localId: CANTO_ALTO_ID, rolagemId: 'rol-1', key: ANEL_ID, tier: 'A', qtd: 1, em: '2026-12-06T11:00:00Z' }
+    const { repo, sessId } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 3) } })
+    const heroi = await heroiNaMesa(repo, sessId, 'p1', ZUKO_ID)
+    await repo.updateCharacterState(heroi.id, { comprasLoja: [legada] })
+    const live = getLiveSession()!
+    setLiveSession({ ...live, characters: live.characters.map((c) => ({ ...c, state: { ...c.state, comprasLoja: [legada] } })) })
+    const efetuar = vi.fn(() => ({ ok: true, ouroRestante: 460 }))
+    await acoesDoJogador(repo, 'p1').comprar(ENTRADA_ANEL, ZUKO_ID, efetuar, () => 500)
+    // publicação: 3→2 (RPC); efetivo: 2 − 1 legada = 1 (nem 0 por contar a nova em dobro, nem 2)
+    const pub = (await repo.findSessionById(sessId))!.state.lojas![CANTO_ALTO_ID]!
+    expect(pub.pronta[0]!.quantidade).toBe(2)
+    expect(estoqueEfetivo(pub, comprasDaLoja(getLiveSession(), CANTO_ALTO_ID)).pronta[0]!.quantidade).toBe(1)
+    // o registro legado não foi reescrito/ampliado
+    const c = (await repo.findCharactersBySession(sessId)).find((x) => x.id === heroi.id)!
+    expect(c.state.comprasLoja).toEqual([legada])
+    // re-rolar: a compra legada deixa de contar
+    expect(estoqueEfetivo(lojaDoAnel('rol-2', 3), [legada]).pronta[0]!.quantidade).toBe(3)
+  })
+
+  it('compra legada que zera o estoque efetivo bloqueia a compra (não "ressuscita" unidade)', async () => {
+    const legada: CompraLoja = { id: 'c1', localId: CANTO_ALTO_ID, rolagemId: 'rol-1', key: ANEL_ID, tier: 'A', qtd: 1, em: '2026-12-06T11:00:00Z' }
+    const { repo, sessId } = await mesa('p1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1', 1) } })
+    const heroi = await heroiNaMesa(repo, sessId, 'p1', ZUKO_ID)
+    const live = getLiveSession()!
+    setLiveSession({ ...live, characters: [{ ...heroi, state: { ...heroi.state, comprasLoja: [legada] } }] })
+    const espia = vi.spyOn(repo, 'lojaComprar')
+    const efetuar = vi.fn(() => ({ ok: true, ouroRestante: 0 }))
+    await expect(acoesDoJogador(repo, 'p1').comprar(ENTRADA_ANEL, ZUKO_ID, efetuar, () => 500)).rejects.toThrow(/esgotou/)
+    expect(espia).not.toHaveBeenCalled()
   })
 })
 

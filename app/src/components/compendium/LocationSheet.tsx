@@ -795,7 +795,7 @@ export function ComercioTab({ doc, defaultHeroId }: { doc: VaultDoc; defaultHero
     setAviso(null)
     setGravando(true)
     acoes
-      .comprar(entry, hid, efetuar)
+      .comprar(entry, hid, efetuar, () => heroOuro(hid, hdoc))
       .then(
         (r) =>
           setAviso(

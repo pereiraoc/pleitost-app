@@ -1,11 +1,12 @@
--- PROPOSTA — NÃO APLICADO (2026-12). DDL de produção não autorizado; o app NÃO
--- chama esta função. Fica aqui como o próximo passo da LOJA DA MESA.
+-- APLICADO no NAS em 2026-12-06. O app chama esta função em
+-- commerce-store.acoesDaLoja.comprar (via SessionRepo.lojaComprar); servidor
+-- sem ela (PGRST202) cai no caminho antigo.
 --
--- Hoje (sem SQL novo): o mestre publica o estoque em sessions.state.lojas e a
--- compra do JOGADOR é registrada no state do PRÓPRIO personagem
--- (session_characters.state.comprasLoja, via session_character_patch_state);
--- todo cliente abate estoque = publicado − Σ compras da mesma rolagemId.
--- Limites desse caminho, que só uma RPC resolve:
+-- Antes (caminho antigo, ainda usado só como fallback): o mestre publica o
+-- estoque em sessions.state.lojas e a compra do JOGADOR era registrada no state
+-- do PRÓPRIO personagem (session_characters.state.comprasLoja, via
+-- session_character_patch_state); todo cliente abatia estoque = publicado − Σ
+-- compras da mesma rolagemId. Limites que só uma RPC resolve:
 --  1. não há trava: dois jogadores comprando a ÚLTIMA unidade ao mesmo tempo
 --     levam os dois (o estoque efetivo fica negativo e a entrada some);
 --  2. o registro mora na linha do personagem — personagem removido/re-inserido
@@ -68,8 +69,11 @@ $fn$;
 revoke all on function public.session_loja_comprar(uuid, text, text, text, text) from public;
 grant execute on function public.session_loja_comprar(uuid, text, text, text, text) to authenticated;
 
--- Com ela aplicada, o app trocaria o registro em comprasLoja por esta chamada
--- (commerce-store.acoesDaLoja.comprar) e o estoque passaria a ser só o
--- publicado. Mesma ideia vale pro MURAL: session_mural_add hoje só deduplica
+revoke execute on function public.session_loja_comprar(uuid, text, text, text, text) from anon;
+
+-- Com ela aplicada, o app troca o registro em comprasLoja por esta chamada
+-- (commerce-store.acoesDaLoja.comprar) e o estoque passa a ser só o publicado
+-- (compras legadas de rolagens vigentes ainda são subtraídas até re-rolar).
+-- Mesma ideia vale pro MURAL: session_mural_add hoje só deduplica
 -- por target/url; deduplicar também `tipo = 'loja'` por `docId` dispensaria o
 -- dedupe do cliente (mural-actions.adicionarLojaAoMural).
