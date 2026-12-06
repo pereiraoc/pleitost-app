@@ -180,6 +180,19 @@ describe('loja da MESA — mestre', () => {
     expect(await screen.findByText(/ABERTA PROS JOGADORES DA MESA/)).toBeTruthy()
   })
 
+  it('RE-ROLAR na PRÉVIA é gesto explícito do mestre: publica a rolagem nova na mesa', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99)
+    const { repo, sessId } = await mesa('gm-1')
+    renderLoja(repo)
+    await screen.findByText(/PRÉVIA — OS JOGADORES AINDA NÃO VEEM ESTA LOJA/)
+    const rerolar = await rolarPronto(/RE-ROLAR/)
+    await act(async () => {
+      fireEvent.click(rerolar)
+    })
+    await waitFor(async () => expect((await repo.findSessionById(sessId))!.state.lojas?.[CANTO_ALTO_ID]?.rolagemId).toBeTruthy())
+    expect(await screen.findByText(/ABERTA PROS JOGADORES DA MESA/)).toBeTruthy()
+  })
+
   it('RE-ROLAR loja publicada: rolagem nova (rolagemId novo) e NÃO apaga a loja de outro lugar', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.99)
     const { repo, sessId } = await mesa('gm-1', { lojas: { [CANTO_ALTO_ID]: lojaDoAnel('rol-1') } })

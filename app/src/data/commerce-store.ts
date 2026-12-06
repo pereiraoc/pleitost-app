@@ -14,7 +14,9 @@
 // + rolagemId) e TODO cliente da mesa lê dali — o jogador não rola mais uma
 // loja própria (era o "cada um vê um sorteio diferente"). Sem publicação, o
 // jogador vê a loja FECHADA (agora verdade: o mestre ainda não abriu) e o
-// mestre vê uma PRÉVIA local que ele abre pros jogadores. Fora de sessão nada
+// mestre vê uma PRÉVIA (a rolagem automática da 1ª visita, só no aparelho
+// dele) até ABRIR PROS JOGADORES, RE-ROLAR ou pôr no mural — esses gestos
+// publicam. Fora de sessão nada
 // muda: localStorage do aparelho. A decisão local × mesa mora SÓ aqui
 // (useLoja/useShopState + acoesDaLoja) — os componentes não testam sessão.
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
@@ -284,8 +286,9 @@ export async function publicarLoja(
  *  mesa (lendo a sala viva no momento do clique). Erro de servidor rejeita a
  *  promessa: quem chama mostra (nada de falha silenciosa). */
 export interface AcoesLoja {
-  /** ROLAR/RE-ROLAR: loja publicada (mestre na mesa) → publica a rolagem nova
-   *  (rolagemId novo); senão grava no aparelho (fora de sessão / prévia). */
+  /** ROLAR/RE-ROLAR (gesto EXPLÍCITO do mestre): na mesa publica a rolagem
+   *  nova (rolagemId novo) — inclusive em cima da prévia; fora de sessão grava
+   *  no aparelho. A prévia é só a rolagem AUTOMÁTICA da 1ª visita. */
   rolar(rolled: RolledShop, localType: LocalType): Promise<void>
   /** Mestre na mesa: abre pros jogadores a PRÉVIA deste aparelho. */
   abrirNaMesa(): Promise<void>
@@ -410,8 +413,7 @@ export function acoesDaLoja(
     },
     async rolar(rolled, localType) {
       const m = mesa()
-      const pub = m && lojaPublicadaDe(m.live, locationId)
-      if (m && pub) {
+      if (m) {
         await publicarLoja(m.repo, m.live, locationId, {
           pronta: rolled.pronta,
           encomenda: rolled.encomenda,
