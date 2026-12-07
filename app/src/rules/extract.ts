@@ -532,7 +532,23 @@ function collectOrphanPicks(model: RulesModel, choices: ChoiceDescriptor[]): Set
     for (const entry of lista) {
       const m = ESCOLHA_TAG_RX.exec(entry.source)
       if (!m) continue
-      if (!paisVivos.has(wikilinkBasename(m[1]!))) orphans.add(wikilinkBasename(entry.link))
+      const pai = wikilinkBasename(m[1]!)
+      if (!paisVivos.has(pai)) {
+        orphans.add(wikilinkBasename(entry.link))
+        continue
+      }
+      // Pick do PLANO supera o salvo: escolha resolvida por pick TRANSIENTE
+      // (Planejamento.picks) faz a linha salva do MESMO pai, com outra opção
+      // dessa escolha, virar órfã — senão Guerreiro (salvo) e Comandante
+      // (plano) concedem juntos (Gaspar, 2026-12-07). Linha que é pick de
+      // escolha IRMÃ do mesmo pai (outra choiceKey) nunca é superada.
+      const link = wikilinkBasename(entry.link)
+      const irmas = choices.filter((c) => wikilinkBasename(c.sourceNote) === pai)
+      const transientes = irmas.filter((c) => c.source === 'transiente' && c.pick)
+      if (transientes.length === 0) continue
+      const ehPickDeIrma = irmas.some((c) => c.pick && wikilinkBasename(c.pick) === link)
+      if (ehPickDeIrma) continue
+      if (transientes.some((c) => c.options.some((o) => wikilinkBasename(o) === link))) orphans.add(link)
     }
   }
   return orphans
