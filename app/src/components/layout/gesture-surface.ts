@@ -8,16 +8,6 @@
 // de `touch-action` computado cobre superfícies de terceiros no browser real.
 export const GESTURE_SURFACE_ATTR = 'data-gesture-surface'
 
-/** Contêiner de abas que trocam arrastando (useSwipeTabs, #607). */
-export const SWIPE_TABS_ATTR = 'data-swipe-tabs'
-
-/** Pra que lados o arrasto que começou em `target` ainda troca de aba. Lido no
- *  TOQUE: na solta a aba já pode ter mudado. */
-export function abasNoArrasto(target: EventTarget | null): { prev: boolean; next: boolean } {
-  const abas = target instanceof Element ? target.closest(`[${SWIPE_TABS_ATTR}]`) : null
-  return { prev: !!abas?.hasAttribute('data-swipe-prev'), next: !!abas?.hasAttribute('data-swipe-next') }
-}
-
 export function marcarSuperficieDeGesto(el: Element): void {
   el.setAttribute(GESTURE_SURFACE_ATTR, '')
 }
@@ -27,8 +17,6 @@ export function startsInGestureSurface(target: EventTarget | null): boolean {
   let node = target instanceof Element ? target : null
   for (; node && node !== document.body; node = node.parentElement) {
     if (node.hasAttribute(GESTURE_SURFACE_ATTR)) return true
-    // as abas usam `pan-y` mas dividem o horizontal com os drawers (abasNoArrasto)
-    if (node.hasAttribute(SWIPE_TABS_ATTR)) continue
     const ta = typeof getComputedStyle === 'function' ? getComputedStyle(node).touchAction : undefined
     // `none` e `pan-y` = o elemento é dono do gesto horizontal
     if (ta === 'none' || ta === 'pan-y') return true

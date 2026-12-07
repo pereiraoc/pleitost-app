@@ -108,6 +108,17 @@ describe('SESSÃO (#101): lista → criar → iniciativa → detalhes → sair',
     expect(screen.getByText(codigo)).toBeTruthy()
   })
 
+  // #607: as quatro abas não cabem no painel do celular. A barra rola sozinha;
+  // sem isso o painel inteiro andava de lado.
+  it('a barra de abas é o próprio scroller horizontal', async () => {
+    renderSessao()
+    await criarSessao()
+    await screen.findByText('FICHA DO GRUPO ↗')
+    const barra = screen.getByText('DETALHES DA SESSÃO').parentElement!
+    expect(barra.classList.contains('tabs-scroll')).toBe(true)
+    expect(barra.textContent).toContain('INICIATIVA')
+  })
+
   it('entrar por código desconhecido cria o registro e entra', async () => {
     renderSessao()
     const input = await screen.findByPlaceholderText(/Código da sessão/)

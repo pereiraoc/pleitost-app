@@ -5,7 +5,7 @@
 // faz nada (as sidebars são colunas/collapse, não drawers).
 import { useEffect, useRef } from 'react'
 import { detectEdgeSwipe, HORIZONTAL_DOMINANCE, type DrawerState, type SwipePoint } from './edge-swipe'
-import { abasNoArrasto, startsInGestureSurface } from './gesture-surface'
+import { startsInGestureSurface } from './gesture-surface'
 
 /** Larguras de corte espelhadas do app.css (drawer off-canvas). */
 const LEFT_DRAWER_MAX = 819
@@ -19,7 +19,7 @@ const RIGHT_DRAWER_MAX = 1099
  *  qualquer scroller sem precisar marcar classe a classe. Mantém os seletores
  *  explícitos como rede pra casos onde o overflow só aparece abaixo de um
  *  breakpoint (ex.: `.item-cell-tiers`). */
-export function startsInHorizontalScroller(target: EventTarget | null): boolean {
+function startsInHorizontalScroller(target: EventTarget | null): boolean {
   let node = target instanceof Element ? target : null
   for (; node && node !== document.body; node = node.parentElement) {
     if (node.matches('.tabs-scroll, .table-scroll, .item-cell-tiers, [data-hscroll]')) return true
@@ -55,7 +55,7 @@ export function useEdgeSwipe(state: DrawerState, handlers: EdgeSwipeHandlers) {
 
   useEffect(() => {
     if (typeof window === 'undefined') return
-    let start: (SwipePoint & { id: number; abas: ReturnType<typeof abasNoArrasto> }) | null = null
+    let start: (SwipePoint & { id: number }) | null = null
     /** Ponteiros no chão agora: 2+ ao mesmo tempo = pinça, nunca swipe (#572). */
     const ativos = new Set<number>()
 
@@ -86,7 +86,7 @@ export function useEdgeSwipe(state: DrawerState, handlers: EdgeSwipeHandlers) {
       const nearLeftEdge = leftIsDrawer && e.clientX <= EDGE_ZONE
       const nearRightEdge = e.clientX >= vw - EDGE_ZONE // direita é drawer até 1099 (isNarrowEnough)
       if (!st.leftOpen && !st.rightOpen && !nearLeftEdge && !nearRightEdge) return
-      start = { x: e.clientX, y: e.clientY, id: e.pointerId, abas: abasNoArrasto(e.target) }
+      start = { x: e.clientX, y: e.clientY, id: e.pointerId }
     }
 
     const onUp = (e: PointerEvent) => {
@@ -104,8 +104,6 @@ export function useEdgeSwipe(state: DrawerState, handlers: EdgeSwipeHandlers) {
         stateRef.current,
       )
       if (!action) return
-      // #607: o arrasto que ainda tinha aba pra trocar é das abas, não do drawer
-      if (e.clientX > from.x ? from.abas.prev : from.abas.next) return
       const h = handlersRef.current
       switch (action.kind) {
         case 'open-left':
