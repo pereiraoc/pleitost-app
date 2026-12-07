@@ -605,6 +605,8 @@ export interface SessionRepo {
   updateCharacterSummary(characterId: string, delta: CharacterSummaryDelta): Promise<void>
   /** REPLACE total do fm_blob (sem merge no servidor). */
   updateCharacterFmBlob(characterId: string, newBlob: Record<string, unknown>): Promise<void>
+  /** Liga a linha a outra ficha do dono (#608). */
+  updateCharacterPath(characterId: string, characterPath: string): Promise<void>
   removeCharacter(characterId: string): Promise<void>
   setCharacterVisibility(characterId: string, visibility: CharacterVisibility): Promise<void>
   findCharactersBySession(sessionId: string): Promise<SessionCharacter[]>

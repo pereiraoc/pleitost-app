@@ -333,6 +333,13 @@ export class InMemorySessionRepo implements SessionRepo, SessionRealtime {
     c.updatedAt = now()
     this.notify(c.sessionId)
   }
+  async updateCharacterPath(characterId: string, characterPath: string): Promise<void> {
+    const c = this.char(characterId)
+    if (!c) return
+    c.characterPath = characterPath
+    c.updatedAt = now()
+    this.notify(c.sessionId)
+  }
   async removeCharacter(characterId: string): Promise<void> {
     const c = this.char(characterId)
     if (c) {

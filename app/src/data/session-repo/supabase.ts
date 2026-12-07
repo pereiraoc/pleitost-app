@@ -594,6 +594,13 @@ export class SupabaseSessionRepo implements SessionRepo, SessionRealtime {
       .eq('id', characterId)
     if (error) fail('updateCharacterFmBlob', error)
   }
+  async updateCharacterPath(characterId: string, characterPath: string): Promise<void> {
+    const { error } = await this.sb
+      .from('session_characters')
+      .update({ character_path: characterPath, updated_at: new Date().toISOString() })
+      .eq('id', characterId)
+    if (error) fail('updateCharacterPath', error)
+  }
   async removeCharacter(characterId: string): Promise<void> {
     const { error } = await this.sb.from('session_characters').delete().eq('id', characterId)
     if (error) fail('removeCharacter', error)

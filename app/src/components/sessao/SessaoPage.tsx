@@ -92,6 +92,7 @@ import { Lightbox } from '../Lightbox'
 import { MuralPanel } from './MuralPanel'
 import { DiarioPanel } from './DiarioPanel'
 import { useMuralNovos } from '../../data/mural-vistos'
+import { recuperarCompanheiros } from '../../data/session-repo/recuperar-companheiro'
 import { consumirAbaPedida, useAbaPedida, usePainelVisivel } from '../../data/painel-sessao'
 import { retratoCover } from '../retrato'
 
@@ -172,6 +173,17 @@ export function LiveSessionBridge() {
     ? (live?.characters.find((c) => c.memberId === user.id && c.kind === 'heroi') ?? null)
     : null
   usePublicacao(repo, remoteId, meuChar, catalog)
+  // #608: o companheiro também é publicado a cada edição (antes só no JOIN), e
+  // o que a limpeza de duplicados apagou volta pela linha da mesa.
+  const meusCompanheiros = user
+    ? (live?.characters.filter((c) => c.memberId === user.id && c.kind === 'companheiro') ?? [])
+    : []
+  useEffect(() => {
+    if (!repo || !user || !live) return
+    void recuperarCompanheiros(repo, live.characters, user.id, catalog).catch(() => {
+      /* servidor fora — o próximo live re-tenta */
+    })
+  }, [repo, user, live, catalog])
   // #403: SÓ o GM escreve session_encounters (RLS) — o cliente dele reconcilia
   // heróis publicados no MEIO do combate pro turnState.order a cada mudança do
   // live. O busy-ref serializa (o próprio write dispara refetch → novo live →
@@ -283,6 +295,29 @@ export function LiveSessionBridge() {
       setLiveSession(null)
     }
   }, [remoteId, repo, user])
+  return (
+    <>
+      {meusCompanheiros.map((c) => (
+        // a key inclui a ficha: linha religada começa a publicar do zero
+        <PublicacaoCompanheiro key={`${c.id}:${c.characterPath}`} repo={repo} sessionId={remoteId} char={c} catalog={catalog} />
+      ))}
+    </>
+  )
+}
+
+/** Um `usePublicacao` por companheiro (hook não roda em laço). */
+function PublicacaoCompanheiro({
+  repo,
+  sessionId,
+  char,
+  catalog,
+}: {
+  repo: (SessionRepo & SessionRealtime) | null
+  sessionId: string | null
+  char: SessionCharacter
+  catalog: Catalog
+}) {
+  usePublicacao(repo, sessionId, char, catalog)
   return null
 }
 

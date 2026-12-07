@@ -607,10 +607,11 @@ export function createLocalEntity(
   frontmatter: Record<string, unknown>,
   // Import (#205) restaura a entidade INTEIRA (session/extras do arquivo
   // exportado) — criação normal segue sem o parâmetro.
-  opts?: { session?: Record<string, unknown>; extras?: Record<string, unknown> },
+  // `id` fixo: recuperação pela mesa (#608), pra dois aparelhos não duplicarem.
+  opts?: { session?: Record<string, unknown>; extras?: Record<string, unknown>; id?: string },
 ): string {
   const info = KIND_INFO[kind]
-  const id = `${LOCAL_PREFIX}${kind}:${randomId()}`
+  const id = opts?.id ?? `${LOCAL_PREFIX}${kind}:${randomId()}`
   const rec: StoredEntity = {
     id,
     world: activeWorld(),
@@ -703,6 +704,11 @@ export function setLocalEntityExtras(id: string, key: 'armas' | 'tesouros', list
   const rec = getLocalEntity(id)
   if (!rec) return
   replaceEntity(id, { ...rec, extras: { ...rec.extras, [key]: list } })
+}
+
+/** Quando o id foi apagado (tombstone), se foi. */
+export function deletedAt(id: string): string | undefined {
+  return hydrateTombstones().get(id)
 }
 
 export function removeLocalEntity(id: string): void {
