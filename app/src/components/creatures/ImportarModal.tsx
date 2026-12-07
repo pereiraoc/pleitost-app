@@ -79,9 +79,8 @@ export function ImportarModal({
   /** Pasta da vault com os EXEMPLOS do compêndio dessa família. */
   folder: string
   /** A LISTA dessa família mostra vault + local junto (o `includeVault` do
-   *  painel). Quando mostra, nome da base é proibido pro local — a limpeza de
-   *  duplicados apagaria a cópia (local-vault-dupes) — e a cópia nasce com
-   *  sufixo. Herói lista só o que o usuário criou, e no companheiro animal a
+   *  painel). Quando mostra, a cópia nasce com sufixo, senão ela substituiria
+   *  a da base na lista (local-vault-dupes). Herói lista só o que o usuário criou, e no companheiro animal a
    *  cópia própria SUBSTITUI a da base (#608): nos dois o nome é mantido. */
   mesclaComABase: boolean
   onClose: () => void
@@ -110,9 +109,8 @@ export function ImportarModal({
 
   const rotulo = KIND_INFO[kind].subtype === 'Heroi' ? 'Herói' : KIND_INFO[kind].subtype
 
-  // Onde a lista mescla vault + local, a cópia NUNCA pode nascer com o nome de
-  // uma criatura da base: a limpeza de duplicados a apagaria na hora
-  // (local-vault-dupes). Ocupados = os exemplos da pasta + o que o usuário já
+  // Onde a lista mescla vault + local, a cópia não repete o nome de uma criatura
+  // da base: a base continua à vista ao lado dela. Ocupados = os exemplos da pasta + o que o usuário já
   // criou nessa família.
   const importarComoCopia = (portable: PortableEntity): string => {
     if (!mesclaComABase) return importPortable(portable)

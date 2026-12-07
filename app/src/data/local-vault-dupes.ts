@@ -1,17 +1,13 @@
 // DUPLICADO LOCAL × BASE (report do mestre, 2026-09-12: "ainda tem duplicado
 // aqueles casos de personagens locais e na base tipo representante da camisa
-// 12"). O botão "📥 Criar do Bestiário" (#185) copia o monstro da vault
-// mantendo o MESMO nome — a lista mesclava os dois e mostrava o par.
+// 12"). A lista mostra UM: a entidade LOCAL substitui a homônima da base.
 //
-// Regra combinada com o mestre: o nome de uma criatura da BASE é dela. A
-// entidade LOCAL homônima da MESMA família é apagada (removeLocalEntity →
-// tombstone, propaga entre dispositivos e não ressuscita); em troca, as
-// portas de import nomeiam a cópia com sufixo, pra ela não nascer condenada.
+// NADA É APAGADO (#608). A primeira versão apagava o local, com tombstone, só
+// por ter o mesmo nome — e levou a Metis da Mera junto. Quem quiser a da base
+// de volta deleta a própria pelo menu ⋮. As portas de import de criatura
+// seguem nomeando a cópia com sufixo, pra base continuar à vista.
 //
-// #608: COMPANHEIRO ANIMAL fica fora da regra — a cópia homônima é o
-// personagem do jogador (a Metis da Mera) e apagá-la o deixava sem ele.
-//
-// Puro (só dados) — quem chama é a lista (limpeza) e o modal (nome livre).
+// Puro (só dados) — quem chama é a lista e o modal (nome livre).
 import type { IndexDocEntry } from './types'
 
 /** Nome comparável: sem espaço nas pontas e sem diferença de caixa. */
@@ -19,13 +15,13 @@ function chave(nome: string | null | undefined): string {
   return (nome ?? '').trim().toLocaleLowerCase('pt')
 }
 
-/** Ids das entidades locais que repetem o nome de uma entrada da base. */
-export function idsLocaisDuplicados(
+/** Entradas da base que nenhum local homônimo substitui. */
+export function baseSemSubstituidas(
   vaultEntries: readonly IndexDocEntry[],
   localEntries: readonly IndexDocEntry[],
-): string[] {
-  const daBase = new Set(vaultEntries.map((e) => chave(e.basename)))
-  return localEntries.filter((e) => daBase.has(chave(e.basename))).map((e) => e.id)
+): IndexDocEntry[] {
+  const meus = new Set(localEntries.map((e) => chave(e.basename)))
+  return vaultEntries.filter((e) => !meus.has(chave(e.basename)))
 }
 
 const SUFIXO = 'cópia'

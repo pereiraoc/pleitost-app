@@ -20,7 +20,7 @@ import {
   getLocalEntity,
   __resetLocalStoreForTests,
 } from '../src/data/local-entities'
-import { idsLocaisDuplicados, nomeSemColisao } from '../src/data/local-vault-dupes'
+import { baseSemSubstituidas, nomeSemColisao } from '../src/data/local-vault-dupes'
 import { __resetHeroStoreMemoryForTests } from '../src/data/hero-store'
 import type { IndexDocEntry, IndexManifest } from '../src/data/types'
 
@@ -102,13 +102,13 @@ describe('tarja do Modificador na lista', () => {
 })
 
 describe('duplicado LOCAL × BASE', () => {
-  it('a regra pura casa por nome dentro da mesma família', () => {
+  it('a regra pura tira da base a entrada que um local homônimo substitui', () => {
     const vault = [entry('Guarda Oficial'), entry('Arruaceiro')]
     const locais = [
       { ...entry('guarda oficial'), id: 'local:Monstro:1' },
       { ...entry('Nova Criatura'), id: 'local:Monstro:2' },
     ]
-    expect(idsLocaisDuplicados(vault, locais)).toEqual(['local:Monstro:1'])
+    expect(baseSemSubstituidas(vault, locais).map((e) => e.basename)).toEqual(['Arruaceiro'])
   })
 
   it('o nome sem colisão ganha o sufixo de cópia, e numera se repetir', () => {
@@ -118,12 +118,13 @@ describe('duplicado LOCAL × BASE', () => {
     expect(nomeSemColisao('Guarda Oficial', ['Guarda Oficial'])).toBe('Guarda Oficial (cópia)')
   })
 
-  it('a lista mostra só o da base, e o local homônimo é apagado de verdade', async () => {
+  // #608: apagar sozinho perdeu personagem de jogador — nada some do store
+  it('a lista mostra um só (o do usuário) e NADA é apagado', async () => {
     const idLocal = createLocalEntity('Monstro', 'Guarda Oficial', emptyMonstroFrontmatter())
     renderNpcs()
     fireEvent.click(await screen.findByText('BESTIÁRIO'))
-    await waitFor(() => expect(card('Guarda Oficial')).not.toBeNull())
-    await waitFor(() => expect(getLocalEntity(idLocal)).toBeUndefined())
+    await waitFor(() => expect(card('Arruaceiro')).not.toBeNull())
+    expect(getLocalEntity(idLocal)).toBeDefined()
     const nomes = [...document.querySelectorAll('.npc-nome')].map((n) => n.textContent)
     expect(nomes.filter((n) => n === 'Guarda Oficial')).toHaveLength(1)
   }, 30000)
