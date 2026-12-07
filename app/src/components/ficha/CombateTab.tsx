@@ -17,6 +17,7 @@
 // ERGUIDO ("Escudo Erguido") → Efeitos_Ativos.
 import { formulaCtxDeMagia, rolagensDaMagia, type FormulaCtx } from '../../interativa/formula-ctx'
 import { execucaoDe } from '../../interativa/execucao'
+import { efeitoServeNaArma } from '../../interativa/build-effect-context'
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { custoIcone } from '../AcaoIcone'
 import { reskinExecucao, reskinName, reskinText, reskinUpper } from '../../data/reskin'
@@ -1830,6 +1831,16 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
     return propToggleDescs.filter((d) => set.has(sourceNoteBase(d.sourceNote)))
   }
   const armaLinkOf = (b: string) => `[[${b}]]`
+  // ATAQUE LOCAL (Ataque Poderoso): técnica que é um ataque com UMA arma — o
+  // botão fica na linha de cada arma que ela aceita.
+  const ataqueLocalDescs = [
+    ...new Map(
+      inter.descriptors.filter((d) => d.tipo === 'AtaqueLocal' && !d.sharedFrom).map((d) => [d.label, d]),
+    ).values(),
+  ]
+  const ataquesLocaisDaArma = (armaBasename: string): EffectDescriptor[] =>
+    ataqueLocalDescs.filter((d) => efeitoServeNaArma(inter.model, d, armaBasename, inter.armaPropsLookup))
+  const ehAtaqueLocal = (label: string) => ataqueLocalDescs.some((d) => d.label === label)
   // O toggle de uma propriedade também aparece LIGADO quando um efeito
   // PASSIVO da MESMA nota já está valendo — é o caso do Fatal no Acerto
   // Decisivo (a nota declara `links.requer`). Nada de nome no código: só
@@ -1852,6 +1863,7 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
     const st = interState.condicoes[label]
     return (
       isCondicaoOn(st) &&
+      (!ehAtaqueLocal(label) || isEfeitoOn(efeitos[label])) &&
       typeof st === 'object' &&
       (st as { weaponSelector?: string }).weaponSelector === armaLink
     )
@@ -1859,7 +1871,15 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
   const toggleArmaProp = (d: EffectDescriptor, armaBasename: string) => {
     const armaLink = armaLinkOf(armaBasename)
     const next = { ...interState.condicoes }
-    if (armaPropOn(d.label, armaLink)) {
+    const desligando = armaPropOn(d.label, armaLink)
+    // o motor lê AtaqueLocal em Efeitos_Ativos; a arma escolhida, na condição
+    if (d.tipo === 'AtaqueLocal') {
+      const nextEfeitos = { ...efeitos }
+      if (desligando) delete nextEfeitos[d.label]
+      else nextEfeitos[d.label] = { on: true }
+      model.setVolatile('Interativa.Efeitos_Ativos', nextEfeitos)
+    }
+    if (desligando) {
       delete next[d.label]
     } else {
       const sel = d.numericSelector
@@ -2278,7 +2298,7 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
             </div>
             {/* #9/#4 + Alcance/Propulsão: toggles por-arma das propriedades. */}
             <ArmaPropToggles
-              toggles={togglesForArma(props)}
+              toggles={[...ataquesLocaisDaArma(basename), ...togglesForArma(props)]}
               armaBasename={basename}
               isOn={(label) => armaPropOn(label, armaLinkOf(basename)) || passivoDaNotaEmVigor(label)}
               onToggle={(d) => toggleArmaProp(d, basename)}

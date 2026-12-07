@@ -359,6 +359,8 @@ export function armaPropsLookupFromFm(fm: Record<string, unknown>, refDoc: RefDo
 // ──────────────────────────────────────────────────────────────────────────
 
 export interface InterativaComputed {
+  /** Grupo/propriedades/mãos das armas equipadas (guards por arma). */
+  armaPropsLookup: ArmaPropsLookup
   ctx: ConditionContext
   model: EngineModel
   descriptors: EffectDescriptor[]
@@ -389,7 +391,7 @@ export function computeInterativaCtx(sources: DescriptorSources): InterativaComp
   }
   const condCtx = buildConditionContext(model.interativa.condicoesAtivas, catalog)
   const effCtx = buildEffectContext(model, descriptors, armaPropsLookup)
-  return { ctx: mergeContexts(condCtx, effCtx), model, descriptors, catalog, recursosCombate }
+  return { ctx: mergeContexts(condCtx, effCtx), model, descriptors, catalog, recursosCombate, armaPropsLookup }
 }
 
 // ──────────────────────────────────────────────────────────────────────────

@@ -103,6 +103,23 @@ export function buildEffectContext(
   return ctx
 }
 
+/** A arma aceita o efeito? Algum modificador passa nos guards com ela — é o
+ *  que decide em quais linhas de ataque o botão de um `AtaqueLocal` aparece
+ *  (Ataque Poderoso: corpo a corpo e não Ágil). */
+export function efeitoServeNaArma(
+  model: EngineModel,
+  desc: EffectDescriptor,
+  armaNome: string,
+  armaPropsLookup: ArmaPropsLookup,
+): boolean {
+  return desc.modifiers.some((mod) =>
+    evalGuards(
+      mod.guards,
+      makeGuardCtx(model, { armaPropsLookup, armaNome, effectLabel: effectStateKey(desc) }),
+    ),
+  )
+}
+
 function hasArmaGuard(guards: readonly { kind: string }[]): boolean {
   return guards.some(
     (g) =>
