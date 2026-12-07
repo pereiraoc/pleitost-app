@@ -57,7 +57,24 @@ function nomeCurto(base: string): string {
   return reskinName(base).replace(/^\S+\s+/, '').replace(/^d[aeo]s?\s+/, '')
 }
 
+const SEM_SLOTS: SlotsCirculo = {
+  A: { total: 0, usados: 0 },
+  E: { total: 0, usados: 0 },
+  M: { total: 0, usados: 0 },
+  U: { total: 0, usados: 0 },
+}
+const nada = () => {}
+
+/** CONSULTA (compêndio): o círculo inteiro preenchido, sem herói — sem slots,
+ *  sintonia nem regra de escolha; tocar abre a nota. */
+export function CirculoConsulta({ onOpen }: { onOpen: (nome: string) => void }) {
+  return (
+    <RodaEssencias consulta fm={{}} fmSalvo={{}} slots={SEM_SLOTS} edit={false} onAdd={nada} onRemover={nada} onOpen={onOpen} />
+  )
+}
+
 export function RodaEssencias({
+  consulta,
   fm,
   fmSalvo,
   slots,
@@ -68,6 +85,8 @@ export function RodaEssencias({
   onOpen,
   onToggleEdit,
 }: {
+  /** Ver CirculoConsulta. */
+  consulta?: boolean
   /** FM DERIVADO (o que o herói tem, de qualquer fonte). */
   fm: Record<string, unknown>
   /** FM SALVO: só o que está gravado ali (slot) pode ser desfeito. */
@@ -94,6 +113,7 @@ export function RodaEssencias({
   if (!roda) return null
   return (
     <Roda
+      consulta={!!consulta}
       roda={roda}
       ehComposta={ehComposta}
       todasCompostas={todasCompostas}
@@ -114,6 +134,7 @@ export function RodaEssencias({
 }
 
 function Roda({
+  consulta,
   roda,
   ehComposta,
   todasCompostas,
@@ -130,6 +151,7 @@ function Roda({
   foco,
   setFoco,
 }: {
+  consulta: boolean
   roda: RodaDef
   ehComposta: (nome: string) => boolean
   todasCompostas: string[]
@@ -164,6 +186,15 @@ function Roda({
     else if (!menor && ehComposta(e.target)) temComposta.add(e.target)
     else continue
     fonteDe.set(e.target, e.fonte)
+  }
+  // Consulta: "tem" tudo o que existe, pra acender arcos, fatias e ligações.
+  if (consulta) {
+    for (const b of roda.ordem) {
+      tem.A.add(b)
+      tem.E.add(b)
+    }
+    for (const b of roda.universais) tem.A.add(b)
+    for (const c of todasCompostas) temComposta.add(c)
   }
   // MESTRE compostas (entre duas vizinhas): o anel inteiro do mundo; bases
   // lidas dos Requisitos de cada nota.
@@ -241,8 +272,8 @@ function Roda({
   // círculo fica em evidência discreta — não as duas iguais).
   const daSintoniaEl = (el: string | undefined) => !!el && el === sintonia
   // INVÁLIDAS (ficha antiga ou editada por fora): marcadas pra desfazer.
-  const invalidas = new Map(estado.invalidas)
-  for (const [nome, motivoM] of invalidasM) invalidas.set(`M:${nome}`, motivoM)
+  const invalidas = new Map(consulta ? [] : estado.invalidas)
+  if (!consulta) for (const [nome, motivoM] of invalidasM) invalidas.set(`M:${nome}`, motivoM)
   const invalida = (base: string, t: Tier) => invalidas.get(`${t}:${base}`)
 
   const livres = (t: RankSlot) => slots[t].total - slots[t].usados
@@ -257,6 +288,7 @@ function Roda({
   /** Estado FINAL do nó: "livre" sem slot livre do rank vira "semVaga"; nota
    *  inexistente (Destruição Menor) fica fechada. */
   const st = (base: string, t: Tier): EstadoNo | 'semVaga' => {
+    if (consulta) return existe(alvoDe(base, t)) ? 'tem' : 'fechado'
     const s = (t === 'M' && composta.has(base) ? estadoM[base] : estado.no[t][base]) ?? 'fechado'
     if (s === 'livre' && !existe(alvoDe(base, t))) return 'fechado'
     if (s === 'livre' && livres(slotDo(base, t)) <= 0) return 'semVaga'
@@ -265,6 +297,7 @@ function Roda({
   const motivo = (base: string, t: Tier): string => {
     const s = st(base, t)
     const nome = reskinName(alvoDe(base, t))
+    if (consulta) return s === 'tem' ? nome : `${nome} — ainda sem nota na vault`
     if (s === 'tem') {
       if (invalida(base, t)) return `${nome} — INVÁLIDA: ${invalida(base, t)}`
       const f = fonteDe.get(alvoDe(base, t))
@@ -572,7 +605,7 @@ function Roda({
           {`// ${reskinUpper(menor ? 'Círculo das Essências Menores' : 'Círculo das Essências')}`}
         </span>
         <span style={{ flex: 1 }} />
-        {TIERS.filter((t) => visivel[t]).map((t) => (
+        {TIERS.filter((t) => !consulta && visivel[t]).map((t) => (
           <span
             key={t}
             data-roda-contador={t}
@@ -637,7 +670,7 @@ function Roda({
       <svg
         viewBox={`${-vb} ${-vb} ${vb * 2} ${vb * 2}`}
         width="100%"
-        style={{ maxWidth: 520, alignSelf: 'center', display: 'block', overflow: 'visible' }}
+        style={{ maxWidth: consulta ? 700 : 520, alignSelf: 'center', display: 'block', overflow: 'visible' }}
         role="group"
         aria-label={reskinText('Círculo das Essências')}
       >
@@ -888,6 +921,7 @@ function Roda({
       >
         {focoTxt}
       </div>
+      {consulta ? null : (
       <div style={{ display: 'flex', justifyContent: 'center', gap: 14, flexWrap: 'wrap', fontFamily: 'var(--mono)', fontSize: 9, letterSpacing: '.08em', color: 'var(--muted)' }}>
         <Legenda cor="var(--accent)" cheio>ESCOLHIDA</Legenda>
         <Legenda cor="var(--accent)">DISPONÍVEL</Legenda>
@@ -906,6 +940,7 @@ function Roda({
           <span style={{ color: 'var(--red)' }}>{`ESCOLHA A ${reskinUpper('Sintonia')} PRIMEIRO`}</span>
         )}
       </div>
+      )}
     </div>
   )
 }

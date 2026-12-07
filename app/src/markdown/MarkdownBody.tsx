@@ -9,6 +9,7 @@ import type { VaultDoc } from '../data/types'
 import { VaultImage } from '../components/compendium/VaultImage'
 import { DetailLink } from '../components/DetailLink'
 import { FENCES, FenceFallback } from './fence-registry'
+import { trocarSvgDoCiclo } from './circulo/ciclo-svg'
 import { remarkCallouts } from './remark-callouts'
 import { remarkSoftBreaks } from './remark-soft-breaks'
 import { remarkInlineDataview } from './remark-inline-dataview'
@@ -78,7 +79,7 @@ export function MarkdownBody({
     // o inline code da seção fragmenta o embed e nada casa).
     // #466: valores do herói nas fórmulas (depois do reskin, antes do parse).
     const comFormulas = formulaCtx ? interpolarFormulas(titled, formulaCtx).texto : titled
-    return normalizeNoteEmbeds(comFormulas)
+    return normalizeNoteEmbeds(trocarSvgDoCiclo(doc, comFormulas))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc.body, doc.basename, hideLeadingTitle, mestre, formulaCtx?.potencia, formulaCtx?.mod])
 

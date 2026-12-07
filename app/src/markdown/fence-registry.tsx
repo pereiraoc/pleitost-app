@@ -3,6 +3,8 @@ import type { VaultDoc } from '../data/types'
 import { DataviewBlock } from '../dataview/DataviewBlock'
 import { CombatMarkerBlock } from '../mestre/CombatMarkerBlock'
 import { BountyFence } from './bounty/BountyFence'
+import { CirculoFence } from './circulo/CirculoFence'
+import { FENCE_CIRCULO } from './circulo/ciclo-svg'
 import { ClassRolesFence } from './class-roles/ClassRolesFence'
 
 export interface FenceProps {
@@ -44,6 +46,7 @@ export const FENCES: Record<string, ComponentType<FenceProps>> = {
   // processa 4 variantes; -small/plain são as usadas nas notas de prep).
   'combat-marker': CombatMarkerFence,
   'combat-marker-small': CombatMarkerFence,
+  [FENCE_CIRCULO]: CirculoFence, // o <svg> do Ciclo Elemental vira o Círculo clicável
   bounty: BountyFence, // #248: carta de aventura (rank/subcat/recompensa/objetivos)
   'class-roles': ClassRolesFence, // #276: papéis de combate da classe (não mais JSON cru)
 }
