@@ -828,6 +828,7 @@ function DefesasRow({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; inter
       nivel: num(fm['Nível']),
       usos: interState.usos,
       usoItems: buildDescansoUsoItems(fm, refs.refDoc),
+      recursosCombate: inter.recursosCombate,
     }
     const writes = modo === 'descansar' ? descansarWrites(s) : dormirWrites(s)
     for (const [path, value] of writes) model.setVolatile(path, value)
@@ -1981,6 +1982,10 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
           )
         })}
       </div>
+
+      {/* Recursos de combate declarados nas notas (dados de comando…) — só
+          aparece pra quem tem a habilidade que declara. */}
+      <RecursosCombateRow doc={doc} refs={refs} inter={inter} />
 
       {/* Maior modificador de ataque primeiro (pedido do mestre,
           2026-10-29) — o número que a linha mostra (base + interativa). */}
@@ -3775,9 +3780,6 @@ export function CombateTab({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
       >
         <EscudoRow doc={doc} refs={refs} />
         <VidaBar doc={doc} />
-        {/* Recursos de combate declarados nas notas (dados de comando…) —
-            só aparece pra quem tem a habilidade que declara. */}
-        <RecursosCombateRow doc={doc} refs={refs} inter={inter} />
         <DefesasRow doc={doc} refs={refs} inter={inter} />
         <div>
           <div style={{ marginBottom: 16 }}>

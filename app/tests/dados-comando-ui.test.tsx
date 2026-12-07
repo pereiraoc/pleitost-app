@@ -66,10 +66,15 @@ afterEach(() => {
   setLiveSession(null)
 })
 
-function renderCombate(id: string) {
+const dados = () => [...monitor()!.querySelectorAll<HTMLElement>('[data-dado-slot]')]
+const estados = () => dados().map((d) => `${d.dataset.estado}:${d.dataset.faces}`)
+const dump = () =>
+  Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.getItem(window.localStorage.key(i)!))
+
+function renderCombate(id: string, aba = 'combate') {
   return render(
     <CatalogProvider catalog={catalog}>
-      <MemoryRouter initialEntries={[heroPath(id, 'combate')]}>
+      <MemoryRouter initialEntries={[heroPath(id, aba)]}>
         <Routes>
           <Route path="/heroi/*" element={<FichaPage />} />
         </Routes>
@@ -95,44 +100,91 @@ const clicar = (nome: RegExp) => fireEvent.click(screen.getByRole('button', { na
 async function abrirAssis() {
   renderCombate(ASSIS)
   await waitFor(() => expect(monitor()).toBeTruthy(), { timeout: 8000 })
-  // Espera a regra derivada (Domínio Marcial) chegar no número da Defesa.
-  await waitFor(() => expect(boxValue('DEFESA').style.color).toBe(GREEN), { timeout: 8000 })
+  // Espera a regra derivada (Domínio Marcial) chegar no monitor.
+  await waitFor(() => expect(monitor()!.querySelector('[data-efeito-recurso="Domínio Marcial"]')).toBeTruthy(), {
+    timeout: 8000,
+  })
 }
 
 describe('monitor de Dados de Comando', () => {
-  it('Assis: começa com 1 (iniciativa) de limite 2, e o +1 de Domínio Marcial pinta a Defesa', async () => {
+  it('Assis: sem nada gravado = 0 dados; ao ganhar 1, o +1 de Domínio Marcial pinta a Defesa', async () => {
     await abrirAssis()
     expect(monitor()!.textContent).toMatch(/DADOS DE COMANDO/)
-    expect(valor()).toBe('1')
+    expect(valor()).toBe('0')
     expect(monitor()!.querySelector('[data-limite]')!.textContent).toBe('2')
+    expect(monitor()!.querySelector('[data-efeito-recurso="Domínio Marcial"]')!.getAttribute('data-ativo')).toBe('nao')
+    expect(boxValue('DEFESA').style.color).not.toBe(GREEN)
+    const defesaSem = Number(boxValue('DEFESA').textContent)
+    clicar(/Aumentar Dados de Comando/)
+    await waitFor(() => expect(boxValue('DEFESA').style.color).toBe(GREEN))
+    expect(Number(boxValue('DEFESA').textContent)).toBe(defesaSem + 1)
     expect(monitor()!.querySelector('[data-efeito-recurso="Domínio Marcial"]')!.getAttribute('data-ativo')).toBe('sim')
-    expect(monitor()!.querySelector('[data-excede]')).toBeNull()
   })
 
-  it('− até 0 tira o bônus; + passa do limite e pede o descarte; fim/novo combate', async () => {
+  it('fica em ATAQUES, depois de Vantagem/Acerto Decisivo e antes da primeira arma', async () => {
     await abrirAssis()
-    const defesaCom = Number(boxValue('DEFESA').textContent)
+    const antes = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const decisivo = screen.getByRole('button', { name: /Acerto Decisivo/ })
+    expect(antes(screen.getByText('ATAQUES'), monitor()!)).toBe(true)
+    expect(antes(decisivo, monitor()!)).toBe(true)
+    expect(antes(monitor()!, document.querySelector('[data-ataque]')!)).toBe(true)
+    expect(screen.queryByRole('button', { name: /NOVO COMBATE|FIM DO COMBATE/ })).toBeNull()
+  })
+
+  it('um espaço por dado: vazio ganha; clicar no que já tem vira d8 verde (só ele); de novo volta', async () => {
+    await abrirAssis()
+    expect(estados()).toEqual(['vazio:6', 'vazio:6'])
+    fireEvent.click(dados()[1]!)
+    await waitFor(() => expect(estados()).toEqual(['normal:6', 'normal:6']))
+    fireEvent.click(dados()[1]!)
+    await waitFor(() => expect(estados()).toEqual(['normal:6', 'buff:8']))
+    expect(valor()).toBe('2')
+    fireEvent.click(dados()[1]!)
+    await waitFor(() => expect(estados()).toEqual(['normal:6', 'normal:6']))
+  })
+
+  it('− tira primeiro o dado normal, e o buff não ressuscita num dado novo', async () => {
+    await abrirAssis()
+    fireEvent.click(dados()[1]!)
+    await waitFor(() => expect(valor()).toBe('2'))
+    fireEvent.click(dados()[0]!)
+    await waitFor(() => expect(estados()).toEqual(['buff:8', 'normal:6']))
+    clicar(/Diminuir Dados de Comando/)
+    await waitFor(() => expect(estados()).toEqual(['buff:8', 'vazio:6']))
     clicar(/Diminuir Dados de Comando/)
     await waitFor(() => expect(valor()).toBe('0'))
-    await waitFor(() => expect(boxValue('DEFESA').style.color).not.toBe(GREEN))
-    expect(Number(boxValue('DEFESA').textContent)).toBe(defesaCom - 1)
-    expect(monitor()!.querySelector('[data-efeito-recurso="Domínio Marcial"]')!.getAttribute('data-ativo')).toBe('nao')
+    clicar(/Aumentar Dados de Comando/)
+    await waitFor(() => expect(estados()).toEqual(['normal:6', 'vazio:6']))
+  })
 
-    for (let i = 0; i < 3; i++) clicar(/Aumentar Dados de Comando/)
+  it('+ passa do limite e pede o descarte; o bônus não escala', async () => {
+    await abrirAssis()
+    clicar(/Aumentar Dados de Comando/)
+    await waitFor(() => expect(boxValue('DEFESA').style.color).toBe(GREEN))
+    const com1 = Number(boxValue('DEFESA').textContent)
+    for (let i = 0; i < 2; i++) clicar(/Aumentar Dados de Comando/)
     await waitFor(() => expect(valor()).toBe('3'))
     expect(monitor()!.querySelector('[data-excede]')!.textContent).toMatch(/2/)
-    expect(Number(boxValue('DEFESA').textContent)).toBe(defesaCom) // +1, não +3
-
-    clicar(/FIM DO COMBATE/)
-    await waitFor(() => expect(valor()).toBe('0'))
-    clicar(/NOVO COMBATE/)
-    await waitFor(() => expect(valor()).toBe('1'))
+    expect(Number(boxValue('DEFESA').textContent)).toBe(com1)
   })
+
+  for (const botao of [/Descansar/i, /Dormir/i]) {
+    it(`${botao.source} zera os dados`, async () => {
+      await abrirAssis()
+      fireEvent.click(dados()[1]!)
+      await waitFor(() => expect(valor()).toBe('2'))
+      fireEvent.click(dados()[0]!)
+      fireEvent.click(screen.getByText('RECUPERAÇÃO'))
+      clicar(botao)
+      await waitFor(() => expect(valor()).toBe('0'))
+      clicar(/Aumentar Dados de Comando/)
+      await waitFor(() => expect(estados()).toEqual(['normal:6', 'vazio:6']))
+    })
+  }
 
   it('gancho da SESSÃO: herói entra no combate do mestre → 1; volta pra Mesa → 0', async () => {
     await abrirAssis()
-    clicar(/FIM DO COMBATE/)
-    await waitFor(() => expect(valor()).toBe('0'))
+    expect(valor()).toBe('0')
     const heroi = (encounterId: string | null) =>
       ({
         id: 'c-assis',
@@ -170,6 +222,38 @@ describe('monitor de Dados de Comando', () => {
     await waitFor(() => expect(valor()).toBe('0'))
   })
 
+  it('combate da sessão vale com a ficha aberta em OUTRA aba', async () => {
+    renderCombate(ASSIS, 'perfil')
+    act(() =>
+      setLiveSession({
+        sessionId: 's1',
+        state: null,
+        gmUserId: 'gm',
+        characters: [
+          {
+            id: 'c-assis',
+            sessionId: 's1',
+            memberId: 'm1',
+            kind: 'heroi',
+            tutorCharacterId: null,
+            characterPath: ASSIS,
+            visibility: 'visible',
+            summary: { nome: 'Assis' },
+            state: {},
+            fmBlob: {},
+            updatedAt: '2026-12-06T00:00:00Z',
+            encounterId: 'enc-9',
+          } as unknown as SessionCharacter,
+        ],
+        members: [],
+        encounters: [],
+      }),
+    )
+    await waitFor(() => expect(JSON.stringify({ ...window.localStorage, dump: dump() })).toMatch(/Dados_Comando\\?":1/), {
+      timeout: 8000,
+    })
+  })
+
   it('monitor mostra o tamanho do dado (d6; decisivo d8) com a origem no hover', async () => {
     await abrirAssis()
     const dado = monitor()!.querySelector('[data-dado]')!
@@ -183,7 +267,10 @@ describe('monitor de Dados de Comando', () => {
     const acao = (nota: string) =>
       document.querySelector<HTMLButtonElement>(`[data-dados-acao="${nota}"] button`)
     await waitFor(() => expect(acao('Reposicionar')).toBeTruthy(), { timeout: 8000 })
-    expect(valor()).toBe('1')
+    expect(valor()).toBe('0')
+    expect(acao('Reposicionar')!.disabled).toBe(true)
+    fireEvent.click(acao('Análise de Combate')!)
+    await waitFor(() => expect(valor()).toBe('1'))
     expect(acao('Reposicionar')!.disabled).toBe(false)
     fireEvent.click(acao('Reposicionar')!)
     await waitFor(() => expect(valor()).toBe('0'))

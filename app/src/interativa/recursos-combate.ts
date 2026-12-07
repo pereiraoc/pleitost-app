@@ -45,11 +45,12 @@
 //   Regra que depende do contexto da mesa (limite de 1 vez por turno, "no último
 //   turno", "dado adicional") fica em prosa/`_quando`: o app não rastreia turno.
 //
-// "Recurso de combate" = só existe durante o combate: começa no valor de
-// iniciativa e zera no fim do combate (Comandos de Batalha: "Você perde todos
-// seus dados de comando no fim de um combate"). Sem nada gravado vale o de
-// iniciativa (o combate começa com ele). Funções puras — a UI aplica os
-// writes via model.setVolatile.
+// "Recurso de combate" = só existe durante o combate: o INICIAR da sessão leva
+// ao valor de iniciativa; fim do combate, descansar e dormir zeram (Comandos de
+// Batalha: "Você perde todos seus dados de comando no fim de um combate"). Sem
+// nada gravado vale 0. No meio é manual. Cada dado pode estar AUMENTADO (o
+// tamanho decisivo), marcado um a um. Funções puras — a UI aplica os writes via
+// model.setVolatile.
 import type { VaultDoc } from '../data/types'
 import { docField, fmPath, listaEntries, num, str } from '../components/ficha/hero-model'
 import type { EffectDescriptor } from './descriptor'
@@ -270,27 +271,61 @@ export function podeConsumir(valor: number, qtd: number): boolean {
   return valor >= qtd
 }
 
-/** Escrita do ganho (+) / gasto (−) no contador. Sem teto no ganho (o descarte
- *  acima do limite é no fim do turno — `excedeLimite`); nunca abaixo de 0. */
-export function ajusteRecursoWrite(
-  def: Pick<RecursoCombateDef, 'chave'>,
-  valor: number,
-  delta: number,
-): RecursoWrite {
-  return [pathRecursoCombate(def), Math.max(0, valor + delta)]
-}
-
 /** Path do valor corrente no FM. */
 export function pathRecursoCombate(def: Pick<RecursoCombateDef, 'chave'>): string {
   return `Interativa.Recursos_Restantes.${def.chave}`
 }
 
-/** Valor corrente: o gravado; nada gravado = o de iniciativa (o combate começa
- *  com ele — pedido do dono: "por padrão ficar com um"). */
-export function valorRecursoCombate(fm: Record<string, unknown>, def: RecursoCombateDef): number {
+/** Quais dados estão AUMENTADOS (buff): um bit por espaço, num número — viaja
+ *  pra mesa junto com os demais contadores de Recursos_Restantes. */
+export function pathBuffRecurso(def: Pick<RecursoCombateDef, 'chave'>): string {
+  return `${pathRecursoCombate(def)}_Buff`
+}
+
+/** Valor corrente: o gravado; nada gravado = 0 (quem dá o primeiro dado é o
+ *  início do combate, ou o jogador à mão). */
+export function valorRecursoCombate(fm: Record<string, unknown>, def: Pick<RecursoCombateDef, 'chave'>): number {
   const raw = fmPath(fm, 'Interativa', 'Recursos_Restantes', def.chave)
-  if (raw === undefined || raw === null || raw === '') return def.iniciativa
   return Math.max(0, Math.trunc(num(raw)))
+}
+
+/** Os dados que o herói tem, na ordem dos espaços; true = aumentado. */
+export function dadosDoRecurso(fm: Record<string, unknown>, def: Pick<RecursoCombateDef, 'chave'>): boolean[] {
+  const mask = num(fmPath(fm, 'Interativa', 'Recursos_Restantes', `${def.chave}_Buff`))
+  return Array.from({ length: valorRecursoCombate(fm, def) }, (_, i) => Math.floor(mask / 2 ** i) % 2 === 1)
+}
+
+const maskDe = (dados: readonly boolean[]) => dados.reduce((m, on, i) => (on ? m + 2 ** i : m), 0)
+
+/** Ganho (+) / gasto (−): dados novos entram normais; o gasto leva primeiro os
+ *  normais. Sem teto no ganho (o descarte acima do limite é no fim do turno —
+ *  `excedeLimite`); nunca abaixo de 0. */
+export function ajusteRecursoWrites(
+  fm: Record<string, unknown>,
+  def: Pick<RecursoCombateDef, 'chave'>,
+  delta: number,
+): RecursoWrite[] {
+  const dados = dadosDoRecurso(fm, def)
+  for (let i = 0; i < delta; i++) dados.push(false)
+  for (let i = 0; i < -delta && dados.length; i++) {
+    const normal = dados.lastIndexOf(false)
+    dados.splice(normal < 0 ? dados.length - 1 : normal, 1)
+  }
+  return [
+    [pathRecursoCombate(def), dados.length],
+    [pathBuffRecurso(def), maskDe(dados)],
+  ]
+}
+
+/** Aumenta (ou volta ao normal) o dado do espaço `i`. */
+export function alternarBuffWrite(
+  fm: Record<string, unknown>,
+  def: Pick<RecursoCombateDef, 'chave'>,
+  i: number,
+): RecursoWrite {
+  const dados = dadosDoRecurso(fm, def)
+  if (i < dados.length) dados[i] = !dados[i]
+  return [pathBuffRecurso(def), maskDe(dados)]
 }
 
 /** Valores correntes por nome de guard — alimentam `recurso: "<CHAVE>>=N"`. */
@@ -305,14 +340,19 @@ export function valoresParaGuardas(
 
 export type RecursoWrite = [path: string, value: number]
 
-/** ROLAR INICIATIVA / novo combate: cada recurso vai ao valor de iniciativa. */
+const reporWrites = (def: RecursoCombateDef, n: number): RecursoWrite[] => [
+  [pathRecursoCombate(def), n],
+  [pathBuffRecurso(def), 0],
+]
+
+/** ROLAR INICIATIVA: cada recurso vai ao valor de iniciativa, sem buff. */
 export function inicioCombateWrites(defs: readonly RecursoCombateDef[]): RecursoWrite[] {
-  return defs.map((d) => [pathRecursoCombate(d), d.iniciativa])
+  return defs.flatMap((d) => reporWrites(d, d.iniciativa))
 }
 
-/** FIM DO COMBATE: perde todos. */
+/** FIM DO COMBATE / descansar / dormir: perde todos. */
 export function fimCombateWrites(defs: readonly RecursoCombateDef[]): RecursoWrite[] {
-  return defs.map((d) => [pathRecursoCombate(d), 0])
+  return defs.flatMap((d) => reporWrites(d, 0))
 }
 
 /** Passou do limite do fim do turno (a regra manda descartar até o limite). */

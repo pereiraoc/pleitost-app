@@ -72,9 +72,9 @@ describe.skipIf(!temVault)('Dados de Comando chegam à mesa', () => {
     expect(buildCharacterState(docComDados(undefined)).recursosCombate).toBeUndefined()
   })
 
-  it('mestre: jogador com 0 dados → Defesa SEM o +1; com 2 → com; sem nada gravado → com (padrão 1)', async () => {
+  it('mestre: jogador com 0 dados → Defesa SEM o +1; com 2 → com; sem nada gravado → sem (padrão 0)', async () => {
     expect(await defesaDoMestre(publicado(docComDados(0)))).toEqual([])
     expect((await defesaDoMestre(publicado(docComDados(2)))).map((e) => e.value)).toEqual([1])
-    expect((await defesaDoMestre(publicado(docComDados(undefined)))).map((e) => e.value)).toEqual([1])
+    expect(await defesaDoMestre(publicado(docComDados(undefined)))).toEqual([])
   })
 })

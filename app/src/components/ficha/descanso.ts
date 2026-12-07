@@ -12,6 +12,7 @@
 //     Cargas (Focos) DESCARREGAM (→0).
 // As funções são puras: devolvem a lista de writes `[path, value]` pro
 // caller aplicar via model.setVolatile (canal volátil da Interativa).
+import { fimCombateWrites, type RecursoCombateDef } from '../../interativa/recursos-combate'
 import type { VaultDoc } from '../../data/types'
 import {
   cargasPorTier,
@@ -134,6 +135,8 @@ export interface DescansoState {
    *  são preservadas intactas, como no plugin (só ids dos items mudam). */
   usos: Record<string, unknown>
   usoItems: readonly DescansoUsoItem[]
+  /** Recursos de combate do herói (dados de comando…): descansar/dormir zeram. */
+  recursosCombate?: readonly RecursoCombateDef[]
 }
 
 export type DescansoWrite = [path: string, value: unknown]
@@ -164,6 +167,7 @@ export function descansarWrites(s: DescansoState): DescansoWrite[] {
     // #182 do plugin: libera Encorajar pro próximo encontro; Medicina NÃO
     // reseta (Vitalidade não restaurou — ainda há ferimentos pra tratar).
     ['Interativa.Imunidades.Encorajar', false],
+    ...fimCombateWrites(s.recursosCombate ?? []),
   ]
 }
 
@@ -183,5 +187,6 @@ export function dormirWrites(s: DescansoState): DescansoWrite[] {
     ['Interativa.Usos_Recursos', usos],
     ['Interativa.Imunidades.Medicina', false],
     ['Interativa.Imunidades.Encorajar', false],
+    ...fimCombateWrites(s.recursosCombate ?? []),
   ]
 }

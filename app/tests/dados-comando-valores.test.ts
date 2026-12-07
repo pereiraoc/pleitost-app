@@ -28,7 +28,9 @@ import {
   aplicarPassosDado,
   podeConsumir,
   recursosCombateDoHeroi,
-  ajusteRecursoWrite,
+  ajusteRecursoWrites,
+  alternarBuffWrite,
+  dadosDoRecurso,
 } from '../src/interativa/recursos-combate'
 
 const appDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
@@ -149,12 +151,37 @@ describe.skipIf(!temVault)('ações/técnicas que concedem e consomem dados — 
 
 describe('aplicar ganho/gasto', () => {
   const def = { chave: 'Dados_Comando' }
-  it('conceder soma (sem teto: o descarte é no fim do turno)', () => {
-    expect(ajusteRecursoWrite(def, 1, 2)).toEqual(['Interativa.Recursos_Restantes.Dados_Comando', 3])
+  const PATH = 'Interativa.Recursos_Restantes.Dados_Comando'
+  const com = (n: number, buff = 0) => ({
+    Interativa: { Recursos_Restantes: { Dados_Comando: n, Dados_Comando_Buff: buff } },
   })
-  it('consumir subtrai e nunca passa de 0', () => {
-    expect(ajusteRecursoWrite(def, 2, -1)).toEqual(['Interativa.Recursos_Restantes.Dados_Comando', 1])
-    expect(ajusteRecursoWrite(def, 0, -1)).toEqual(['Interativa.Recursos_Restantes.Dados_Comando', 0])
+  it('conceder soma dados normais, mantendo os buffados no lugar', () => {
+    expect(ajusteRecursoWrites(com(1, 0b1), def, 2)).toEqual([
+      [PATH, 3],
+      [`${PATH}_Buff`, 0b001],
+    ])
+  })
+  it('consumir gasta primeiro o normal e nunca passa de 0', () => {
+    expect(ajusteRecursoWrites(com(2, 0b01), def, -1)).toEqual([
+      [PATH, 1],
+      [`${PATH}_Buff`, 0b1],
+    ])
+    // o buffado do fim anda pra esquerda quando o normal sai
+    expect(ajusteRecursoWrites(com(2, 0b10), def, -1)).toEqual([
+      [PATH, 1],
+      [`${PATH}_Buff`, 0b1],
+    ])
+    expect(ajusteRecursoWrites(com(0), def, -1)).toEqual([
+      [PATH, 0],
+      [`${PATH}_Buff`, 0],
+    ])
+  })
+  it('só buffados: consumir tira o último', () => {
+    expect(ajusteRecursoWrites(com(2, 0b11), def, -1)[1]).toEqual([`${PATH}_Buff`, 0b1])
+  })
+  it('um bit por dado; bit acima da quantidade é ignorado', () => {
+    expect(dadosDoRecurso(com(2, 0b110), def)).toEqual([false, true])
+    expect(alternarBuffWrite(com(2, 0b110), def, 0)).toEqual([`${PATH}_Buff`, 0b11])
   })
   it('exige ao menos N dados', () => {
     expect(podeConsumir(0, 1)).toBe(false)

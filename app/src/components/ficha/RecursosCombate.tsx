@@ -1,16 +1,15 @@
-// Monitor dos RECURSOS DE COMBATE (dados de comando do Comandante…) na aba
-// COMBATE. A definição é 100% das notas (interativa/recursos-combate.ts:
-// `recurso_combate*::` — quem tem, limite do fim do turno, quanto recebe ao
-// rolar iniciativa); o efeito numérico (Domínio Marcial +1 Defesa/Atacar) é
-// do motor da Interativa via guard `recurso:`. Aqui só o visual — a mesma
-// linguagem da barra do ESCUDO e dos losangos de EM da aba — e os ganchos:
-//   - manual: −/+ e os losangos (como a EM), NOVO COMBATE (= iniciativa) e
-//     FIM DO COMBATE (perde todos);
+// Monitor dos RECURSOS DE COMBATE (dados de comando do Comandante…), na
+// sub-aba ATAQUES. A definição é 100% das notas (interativa/recursos-combate.ts:
+// `recurso_combate*::`); o efeito numérico (Domínio Marcial +1 Defesa/Atacar) é
+// do motor da Interativa via guard `recurso:`. Aqui só o visual e os ganchos:
+//   - manual: −/+ como a EM; um espaço por dado (vazio ganha; clicar num que já
+//     tem aumenta só ele, em verde, no formato do tamanho novo; de novo volta);
 //   - sessão: o herói publicado entra no combate do mestre (INICIAR) → vai ao
-//     valor de iniciativa; volta pra Mesa (PARAR) → zera. O combate aplicado
-//     fica marcado na ficha (canal session) pra não reaplicar.
-// O valor vive em `Interativa.Recursos_Restantes.<Chave>` (autosave volátil,
-// como Vida/EM/Escudo).
+//     valor de iniciativa; volta pra Mesa (PARAR) → zera. Montado na FICHA
+//     (GanchoCombateSessao), vale em qualquer aba; o combate aplicado fica
+//     marcado (canal session) pra não reaplicar;
+//   - descansar/dormir zeram (descanso.ts).
+// O valor vive em `Interativa.Recursos_Restantes.<Chave>` (+ `<Chave>_Buff`).
 import { useCallback, useEffect, useMemo, type CSSProperties } from 'react'
 import type { VaultDoc } from '../../data/types'
 import { useHeroModel, type HeroModel } from '../../data/useHeroModel'
@@ -23,16 +22,17 @@ import { TipHover, renderBreakdownHtml } from './tooltips'
 import { COND_GRUPOS, RECURSO_COMBATE_ICONE, tokens } from './registry'
 import { docField, str } from './hero-model'
 import type { HeroRefs } from './useHeroRefs'
-import type { InterativaCtxState } from '../../interativa/useInterativaCtx'
+import { useInterativaCtx, type InterativaCtxState } from '../../interativa/useInterativaCtx'
 import {
   acoesDoRecurso,
-  ajusteRecursoWrite,
+  ajusteRecursoWrites,
+  alternarBuffWrite,
+  dadosDoRecurso,
   efeitosDoRecurso,
   excedeLimite,
   fimCombateWrites,
   ganchoCombateDaSessao,
   inicioCombateWrites,
-  pathRecursoCombate,
   podeConsumir,
   recursosCombateDoHeroi,
   valorRecursoCombate,
@@ -67,6 +67,24 @@ function useGanchoCombateDaSessao(doc: VaultDoc, defs: readonly RecursoCombateDe
   }, [defs, naSessao, combate, marcador, model])
 }
 
+/** Gancho da sessão montado na ficha inteira: o INICIAR/PARAR do mestre vale
+ *  com o jogador em qualquer aba. Só monta o contexto (caro) com o herói na
+ *  sala, e só aplica depois das notas carregadas. */
+export function GanchoCombateSessao({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
+  const id = doc.id
+  const naSessao = useLiveSelector(useCallback((l) => !!l?.sessionId && characterNaSessao(l, id), [id]))
+  return naSessao ? <GanchoNaSala doc={doc} refs={refs} /> : null
+}
+
+function GanchoNaSala({ doc, refs }: { doc: VaultDoc; refs: HeroRefs }) {
+  const model = useHeroModel(doc, 'combate')
+  const inter = useInterativaCtx(doc, refs)
+  useGanchoCombateDaSessao(doc, inter.loaded ? inter.recursosCombate : SEM_RECURSOS, model)
+  return null
+}
+
+const SEM_RECURSOS: readonly RecursoCombateDef[] = []
+
 export function RecursosCombateRow({
   doc,
   refs,
@@ -80,15 +98,68 @@ export function RecursosCombateRow({
   const rules = useHeroRules(model.fm)
   // Mesmo FM que o contexto da Interativa lê (derivado; volátil intacto).
   const fm = rules?.derivedFm ?? model.fm
-  const defs = inter.recursosCombate
-  useGanchoCombateDaSessao(doc, defs, model)
-  if (!defs.length) return null
+  if (!inter.recursosCombate.length) return null
   return (
     <>
-      {defs.map((def) => (
-        <RecursoCombateBar key={def.guarda} def={def} valor={valorRecursoCombate(fm, def)} model={model} refs={refs} inter={inter} />
+      {inter.recursosCombate.map((def) => (
+        <RecursoCombateBar key={def.guarda} def={def} fm={fm} model={model} refs={refs} inter={inter} />
       ))}
     </>
+  )
+}
+
+/** Formato por tamanho do dado (viewBox 24×24). */
+const FORMA_DADO: Record<number, string> = {
+  4: '12,3 22,21 2,21',
+  6: '4,4 20,4 20,20 4,20',
+  8: '12,1 23,12 12,23 1,12',
+  10: '12,1 22,10 12,23 2,10',
+  12: '12,2 22,9.5 18,21.5 6,21.5 2,9.5',
+}
+
+function EspacoDado({
+  indice,
+  faces,
+  estado,
+  cor,
+  title,
+  onClick,
+}: {
+  indice: number
+  faces: number
+  estado: 'vazio' | 'normal' | 'buff'
+  cor: string
+  title: string
+  onClick: () => void
+}) {
+  const cheio = estado !== 'vazio'
+  return (
+    <button
+      data-dado-slot=""
+      data-estado={estado}
+      data-faces={faces}
+      aria-label={`Dado ${indice + 1}: ${estado === 'vazio' ? 'vazio' : `d${faces}`}`}
+      title={title}
+      onClick={onClick}
+      style={{ width: 30, height: 30, padding: 1, background: 'none', border: 'none', cursor: 'pointer', flex: 'none' }}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        width="28"
+        height="28"
+        style={{ display: 'block', filter: cheio ? `drop-shadow(0 0 4px color-mix(in srgb,${cor} 55%,transparent))` : 'none' }}
+      >
+        <polygon
+          points={FORMA_DADO[faces] ?? FORMA_DADO[6]}
+          strokeWidth="2"
+          strokeLinejoin="round"
+          style={{
+            fill: `color-mix(in srgb,${cor} ${cheio ? 88 : 8}%,transparent)`,
+            stroke: `color-mix(in srgb,${cor} ${cheio ? 100 : 45}%,transparent)`,
+          }}
+        />
+      </svg>
+    </button>
   )
 }
 
@@ -109,34 +180,23 @@ const miniBtn = (enabled: boolean): CSSProperties => ({
   opacity: enabled ? 1 : 0.45,
 })
 
-/** Chip de ação no estilo dos ▶ INICIAR / ■ PARAR do combate da sala. */
-const chipStyle = (tone: 'accent' | 'red'): CSSProperties => ({
-  padding: '7px 12px',
-  background: `color-mix(in srgb,var(--${tone}) 12%,transparent)`,
-  border: `1px solid color-mix(in srgb,var(--${tone}) 45%,var(--line2))`,
-  color: `var(--${tone})`,
-  cursor: 'pointer',
-  fontFamily: 'var(--mono)',
-  fontSize: 10,
-  letterSpacing: '.1em',
-  clipPath: clip(5),
-})
-
 function RecursoCombateBar({
   def,
-  valor,
+  fm,
   model,
   refs,
   inter,
 }: {
   def: RecursoCombateDef
-  valor: number
+  fm: Record<string, unknown>
   model: HeroModel
   refs: HeroRefs
   inter: InterativaCtxState
 }) {
   const nome = reskinText(def.nome)
-  const set = (n: number) => model.setVolatile(pathRecursoCombate(def), Math.max(0, n))
+  const dados = dadosDoRecurso(fm, def)
+  const valor = dados.length
+  const ajustar = (delta: number) => aplicar(model, ajusteRecursoWrites(fm, def, delta))
   const excede = excedeLimite(def, valor)
   const efeitos = efeitosDoRecurso(inter.descriptors, def, valor)
   const slots = Math.max(def.limite ?? 0, valor)
@@ -168,29 +228,31 @@ function RecursoCombateBar({
     ]),
   })
 
+  // Aumentado = o tamanho de sucesso decisivo que as notas declaram.
+  const faces = dado?.faces ?? 6
+  const facesBuff = dado?.decisivo ?? faces
+
   return (
     <div
       data-recurso-combate={def.chave}
       style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: 10,
+        gap: 8,
         padding: '10px 12px',
         background: 'linear-gradient(135deg,var(--panel2),var(--panel))',
         border: `1px solid ${excede ? 'color-mix(in srgb,var(--red) 55%,var(--line2))' : 'var(--line2)'}`,
         clipPath: clip(14),
       }}
     >
-      {/* Linha 1: rótulo (nota declarante no hover) · − N / limite + */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      {/* rótulo · − N / limite + · um espaço por dado · efeitos que dependem deles */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
         <span style={{ fontSize: 16, lineHeight: 1, flex: 'none' }}>{RECURSO_COMBATE_ICONE}</span>
-        <span style={{ flex: 1, minWidth: 0 }}>
-          <ItemHover doc={refs.refDoc(`[[${basename(def.notaDeclarante)}]]`)} fullBody>
-            <span style={{ fontFamily: 'var(--mono)', fontSize: 9.5, letterSpacing: '.12em', color: 'var(--muted)' }}>
-              {nome.toUpperCase()}
-            </span>
-          </ItemHover>
-        </span>
+        <ItemHover doc={refs.refDoc(`[[${basename(def.notaDeclarante)}]]`)} fullBody>
+          <span style={{ fontFamily: 'var(--mono)', fontSize: 9.5, letterSpacing: '.12em', color: 'var(--muted)' }}>
+            {nome.toUpperCase()}
+          </span>
+        </ItemHover>
         {dado ? (
           <TipHover html={tipDado}>
             <span
@@ -204,53 +266,59 @@ function RecursoCombateBar({
             </span>
           </TipHover>
         ) : null}
-        <button aria-label={`Diminuir ${nome}`} title={`Diminuir ${nome}`} disabled={valor <= 0} onClick={() => set(valor - 1)} style={miniBtn(valor > 0)}>
-          {tokens.emojis.ui.Decrement}
-        </button>
-        <TipHover html={tip}>
-          <span
-            style={{
-              fontFamily: 'var(--mono)',
-              fontSize: 15,
-              fontWeight: 700,
-              whiteSpace: 'nowrap',
-              color: excede ? 'var(--red)' : 'var(--text)',
-            }}
-          >
-            <span data-valor="">{valor}</span>
-            {def.limite !== null ? (
-              <>
-                {' / '}
-                <span data-limite="">{def.limite}</span>
-              </>
-            ) : null}
-          </span>
-        </TipHover>
-        <button aria-label={`Aumentar ${nome}`} title={`Aumentar ${nome}`} onClick={() => set(valor + 1)} style={miniBtn(true)}>
-          {tokens.emojis.ui.Increment}
-        </button>
-      </div>
-      {/* Linha 2: dados (losangos como a EM) · efeitos que dependem deles · ganchos */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-        <span style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flex: 'none' }}>
+          <button aria-label={`Diminuir ${nome}`} title={`Diminuir ${nome}`} disabled={valor <= 0} onClick={() => ajustar(-1)} style={miniBtn(valor > 0)}>
+            {tokens.emojis.ui.Decrement}
+          </button>
+          <TipHover html={tip}>
+            <span
+              style={{
+                fontFamily: 'var(--mono)',
+                fontSize: 15,
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+                color: excede ? 'var(--red)' : 'var(--text)',
+              }}
+            >
+              <span data-valor="">{valor}</span>
+              {def.limite !== null ? (
+                <>
+                  {' / '}
+                  <span data-limite="">{def.limite}</span>
+                </>
+              ) : null}
+            </span>
+          </TipHover>
+          <button aria-label={`Aumentar ${nome}`} title={`Aumentar ${nome}`} onClick={() => ajustar(1)} style={miniBtn(true)}>
+            {tokens.emojis.ui.Increment}
+          </button>
+        </span>
+        <span style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
           {Array.from({ length: slots }, (_, i) => {
-            const on = i < valor ? 1 : 0
+            const estado = i >= valor ? 'vazio' : dados[i] ? 'buff' : 'normal'
+            const f = estado === 'buff' ? facesBuff : faces
             // Acima do limite: o dado que vai ter que ser descartado no fim do turno.
-            const cor = def.limite !== null && i >= def.limite ? 'var(--red)' : 'var(--accent)'
+            const cor =
+              estado === 'buff' ? positiva : def.limite !== null && i >= def.limite ? 'var(--red)' : 'var(--accent)'
             return (
-              <span
+              <EspacoDado
                 key={i}
-                onClick={() => set(valor === i + 1 ? i : i + 1)}
-                title={nome}
-                style={{
-                  width: 20,
-                  height: 20,
-                  borderRadius: 4,
-                  cursor: 'pointer',
-                  background: `color-mix(in srgb,${cor} ${8 + on * 80}%,transparent)`,
-                  border: `2px solid color-mix(in srgb,${cor} ${45 + on * 55}%,transparent)`,
-                  boxShadow: on ? `0 0 10px color-mix(in srgb,${cor} 45%,transparent)` : 'none',
-                  transition: 'background .12s,box-shadow .12s,border-color .12s',
+                indice={i}
+                faces={f}
+                estado={estado}
+                cor={cor}
+                title={
+                  estado === 'vazio'
+                    ? `Receber dado (d${faces})`
+                    : estado === 'buff'
+                      ? `d${f} — tocar volta pra d${faces}`
+                      : facesBuff !== faces
+                        ? `d${f} — tocar aumenta pra d${facesBuff}`
+                        : `d${f}`
+                }
+                onClick={() => {
+                  if (estado === 'vazio') ajustar(i + 1 - valor)
+                  else if (facesBuff !== faces) model.setVolatile(...alternarBuffWrite(fm, def, i))
                 }}
               />
             )
@@ -277,20 +345,6 @@ function RecursoCombateBar({
             </span>
           </ItemHover>
         ))}
-        <span style={{ flex: 1 }} />
-        {/* Os dois ganchos quebram juntos (nunca um sozinho na linha). */}
-        <span style={{ display: 'inline-flex', gap: 8, flex: 'none' }}>
-          <button
-            onClick={() => aplicar(model, inicioCombateWrites([def]))}
-            title={`Rolou iniciativa: ${nome} = ${def.iniciativa}`}
-            style={chipStyle('accent')}
-          >
-            ▶ NOVO COMBATE
-          </button>
-          <button onClick={() => aplicar(model, fimCombateWrites([def]))} title={`Fim do combate: ${nome} = 0`} style={chipStyle('red')}>
-            ■ FIM DO COMBATE
-          </button>
-        </span>
       </div>
       {excede ? (
         <div
@@ -341,7 +395,7 @@ function DadosComandoAcaoBtn({ doc, refs, nota }: { doc: VaultDoc; refs: HeroRef
         aria-label={`${gasta ? 'Gastar' : 'Receber'} ${qtd} ${nome} — ${basename(nota.id)}`}
         title={quando ? `${rotulo} — ${quando}` : rotulo}
         disabled={!habilitado}
-        onClick={() => model.setVolatile(...ajusteRecursoWrite(def, valor, gasta ? -qtd : qtd))}
+        onClick={() => aplicar(model, ajusteRecursoWrites(fm, def, gasta ? -qtd : qtd))}
         style={{
           padding: '1px 7px',
           background: 'var(--card)',

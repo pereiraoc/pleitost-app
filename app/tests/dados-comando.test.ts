@@ -130,13 +130,18 @@ describe.skipIf(!temVault)('Domínio Marcial: +1 de especialização em Defesa e
     ['Assis Porenquanto', 'Machado de Batalha'],
     ['Ex-Tenente Deodoro Fontesseca', 'Pique'],
   ] as const) {
-    it(`${nome}: padrão (nada gravado) = 1 dado → Defesa e ataque +1 com origem Domínio Marcial`, async () => {
-      const { ctx, fm, recursosCombate } = await interativaDe(comDados(lerHeroi(nome), undefined))
-      expect(valorRecursoCombate(fm, recursosCombate[0]!)).toBe(1)
+    it(`${nome}: 1 dado → Defesa e ataque +1 com origem Domínio Marcial`, async () => {
+      const { ctx } = await interativaDe(comDados(lerHeroi(nome), 1))
       const def = doDominio(applyTarget(ctx, { kind: 'number', key: 'defesa' }).entries)
       expect(def).toEqual([expect.objectContaining({ label: 'Especialização: Domínio Marcial', value: 1, tipoBonus: 'Especializacao' })])
       const atq = doDominio(applyTarget(ctx, { kind: 'attack', attr: 'FOR', sourceId: arma }).entries)
       expect(atq).toEqual([expect.objectContaining({ label: 'Especialização: Domínio Marcial', value: 1 })])
+    })
+
+    it(`${nome}: nada gravado = 0 dados (o combate é que dá o primeiro)`, async () => {
+      const { ctx, fm, recursosCombate } = await interativaDe(comDados(lerHeroi(nome), undefined))
+      expect(valorRecursoCombate(fm, recursosCombate[0]!)).toBe(0)
+      expect(doDominio(applyTarget(ctx, { kind: 'number', key: 'defesa' }).entries)).toEqual([])
     })
 
     it(`${nome}: 0 dados → sem o bônus`, async () => {
@@ -202,12 +207,19 @@ describe('início/fim de combate e gancho da sessão', () => {
   }
 
   it('início do combate = valor de iniciativa; fim = 0 (perde todos)', () => {
-    expect(inicioCombateWrites([def])).toEqual([['Interativa.Recursos_Restantes.Dados_Comando', 1]])
-    expect(fimCombateWrites([def])).toEqual([['Interativa.Recursos_Restantes.Dados_Comando', 0]])
+    // o buff por dado (_Buff, um bit por espaço) zera junto
+    expect(inicioCombateWrites([def])).toEqual([
+      ['Interativa.Recursos_Restantes.Dados_Comando', 1],
+      ['Interativa.Recursos_Restantes.Dados_Comando_Buff', 0],
+    ])
+    expect(fimCombateWrites([def])).toEqual([
+      ['Interativa.Recursos_Restantes.Dados_Comando', 0],
+      ['Interativa.Recursos_Restantes.Dados_Comando_Buff', 0],
+    ])
   })
 
-  it('valor gravado vence o padrão; ausente = iniciativa', () => {
-    expect(valorRecursoCombate({}, def)).toBe(1)
+  it('valor gravado; ausente = 0', () => {
+    expect(valorRecursoCombate({}, def)).toBe(0)
     expect(valorRecursoCombate(comDados({}, 0), def)).toBe(0)
     expect(valorRecursoCombate(comDados({}, 3), def)).toBe(3)
   })

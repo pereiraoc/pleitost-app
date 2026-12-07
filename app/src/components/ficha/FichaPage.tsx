@@ -25,6 +25,7 @@ import { RecursosTab } from './RecursosTab'
 import { TransporteTab } from './TransporteTab'
 import { HabilidadesTab } from './HabilidadesTab'
 import { InventarioTab } from './InventarioTab'
+import { GanchoCombateSessao } from './RecursosCombate'
 import { CombateTab } from './CombateTab'
 import { EscudoDoMestreTab } from '../mestre/escudo/EscudoDoMestreTab'
 import { escudoAtivo } from '../mestre/escudo/escudo-gate'
@@ -219,6 +220,7 @@ export function FichaPage() {
 
   return (
     <div key={doc.id}>
+      <GanchoCombateSessao doc={doc} refs={refs} />
       {tab === 'perfil' ? <PerfilTab doc={doc} /> : null}
       {tab === 'anotacoes' ? <AnotacoesTab doc={doc} /> : null}
       {tab === 'recursos' ? <RecursosTab doc={doc} /> : null}
