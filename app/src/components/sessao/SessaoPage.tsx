@@ -20,6 +20,7 @@ import { isLocalId, setLocalEntityFmMany, useGroupMembers } from '../../data/loc
 import { creatureImageUrl } from '../../data/creature-image'
 import { linkLabel } from '../../markdown/dataview-value'
 import { clip, PanelTrack } from '../ficha/bits'
+import { useSwipeTabs } from '../layout/useSwipeTabs'
 import { num, str } from '../ficha/hero-model'
 import {
   createSession,
@@ -3301,6 +3302,18 @@ export function SessaoPage(): ReactNode {
   const { sessions, active } = useSessions()
   const [tab, setTab] = useState('iniciativa')
   const tabIdx = active ? Math.max(0, SESS_TABS.findIndex((t) => t.id === tab)) : 0
+  const swipe = useSwipeTabs(tabIdx, SESS_TABS.length, (i) => setTab(SESS_TABS[i]!.id))
+  // aba escolhida pelo arrasto pode estar fora da barra: rola só a barra (um
+  // scrollIntoView mexeria também no painel fora da tela)
+  const barraRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const barra = barraRef.current
+    const btn = barra?.children[tabIdx] as HTMLElement | undefined
+    if (!barra || !btn) return
+    const ini = btn.offsetLeft - barra.offsetLeft
+    if (ini < barra.scrollLeft) barra.scrollLeft = ini
+    else if (ini + btn.offsetWidth > barra.scrollLeft + barra.clientWidth) barra.scrollLeft = ini + btn.offsetWidth - barra.clientWidth
+  }, [tabIdx])
   // selo de NOVO na aba MURAL (só pra quem recebe — o mestre é quem põe)
   const muralSessao = useLiveSelector((l) => l?.sessionId ?? null)
   const mural = useLiveSelector((l) => l?.state?.mural)
@@ -3328,9 +3341,14 @@ export function SessaoPage(): ReactNode {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column' }}>
+    // minHeight: o arrasto vale também no vazio abaixo de uma aba curta
+    <div {...swipe} style={{ display: 'flex', flexDirection: 'column', minHeight: '100%', touchAction: 'pan-y pinch-zoom' }}>
       <div style={{ flex: 'none', padding: '8px 2px 0' }}>
-        <div style={{ maxWidth: 1180, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 2, borderBottom: '1px solid var(--line)' }}>
+        <div
+          ref={barraRef}
+          className="tabs-scroll"
+          style={{ maxWidth: 1180, margin: '0 auto', display: 'flex', alignItems: 'center', gap: 2, borderBottom: '1px solid var(--line)' }}
+        >
           {SESS_TABS.map((t) => (
             <TabBtn
               key={t.id}
