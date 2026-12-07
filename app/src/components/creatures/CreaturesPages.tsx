@@ -447,18 +447,23 @@ function useFolderDocs(folder: string, localKind?: LocalKind, opts?: { includeVa
     () => (localKind ? localEntriesOfKind(localKind) : []),
     [localKind, version],
   )
-  const entries = useMemo(
-    () => [...vaultEntries, ...localEntries],
-    [vaultEntries, localEntries],
-  )
+  // #608: no COMPANHEIRO ANIMAL o próprio manda — o da base é o mesmo bicho
+  // visto por quem não é dono (🔒 CONHECIDO), então sai da lista de quem tem o
+  // seu. Nas criaturas é o contrário (limpeza de duplicados, abaixo).
+  const ehCompanheiro = localKind === 'CompanheiroAnimal'
+  const entries = useMemo(() => {
+    const substituidos = new Set(ehCompanheiro ? idsLocaisDuplicados(localEntries, vaultEntries) : [])
+    return [...vaultEntries.filter((e) => !substituidos.has(e.id)), ...localEntries]
+  }, [vaultEntries, localEntries, ehCompanheiro])
 
   // Duplicado LOCAL × BASE (report 2026-09-12): criatura local com o mesmo
   // nome de uma da vault some — a regra e o porquê estão em
   // ../../data/local-vault-dupes. Apagar bumpa o store, o efeito reroda com a
   // lista já limpa e para (idempotente).
   useEffect(() => {
+    if (ehCompanheiro) return
     for (const id of idsLocaisDuplicados(vaultEntries, localEntries)) removeLocalEntity(id)
-  }, [vaultEntries, localEntries])
+  }, [vaultEntries, localEntries, ehCompanheiro])
 
   const [vaultDocs, setVaultDocs] = useState<Map<string, VaultDoc>>()
 
@@ -2058,7 +2063,7 @@ export function NpcsPage() {
         <ImportarModal
           kind="CompanheiroAnimal"
           folder="Sistema/Criaturas/Companheiros Animais"
-          mesclaComABase
+          mesclaComABase={false}
           onClose={() => setImportCAOpen(false)}
           onImported={(id) => {
             setImportCAOpen(false)

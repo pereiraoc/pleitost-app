@@ -81,8 +81,8 @@ export function ImportarModal({
   /** A LISTA dessa família mostra vault + local junto (o `includeVault` do
    *  painel). Quando mostra, nome da base é proibido pro local — a limpeza de
    *  duplicados apagaria a cópia (local-vault-dupes) — e a cópia nasce com
-   *  sufixo. Herói lista só o que o usuário criou, então ali o nome do exemplo
-   *  pode ser mantido. */
+   *  sufixo. Herói lista só o que o usuário criou, e no companheiro animal a
+   *  cópia própria SUBSTITUI a da base (#608): nos dois o nome é mantido. */
   mesclaComABase: boolean
   onClose: () => void
   /** Recebe o id local recém-criado (o caller navega pra ficha). */

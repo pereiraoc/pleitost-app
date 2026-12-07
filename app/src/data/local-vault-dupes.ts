@@ -8,6 +8,9 @@
 // tombstone, propaga entre dispositivos e não ressuscita); em troca, as
 // portas de import nomeiam a cópia com sufixo, pra ela não nascer condenada.
 //
+// #608: COMPANHEIRO ANIMAL fica fora da regra — a cópia homônima é o
+// personagem do jogador (a Metis da Mera) e apagá-la o deixava sem ele.
+//
 // Puro (só dados) — quem chama é a lista (limpeza) e o modal (nome livre).
 import type { IndexDocEntry } from './types'
 

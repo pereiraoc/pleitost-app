@@ -215,10 +215,8 @@ describe('importar/exportar companheiro animal (#205)', () => {
     fireEvent.click(metis)
     await screen.findByText(/^FICHA:local:CompanheiroAnimal:/)
     const copia = localEntitiesOfKind('CompanheiroAnimal')[0]
-    // 2026-09-12: a lista de COMPANHEIROS mostra os da vault (🔒 CONHECIDO)
-    // junto dos locais, então a cópia não pode repetir o nome da base — senão
-    // a limpeza de duplicados (local-vault-dupes) a apagaria.
-    expect(copia.basename).toBe('Metis, a Graxaim (cópia)')
+    // #608: a cópia é o companheiro do jogador, com o nome dele
+    expect(copia.basename).toBe('Metis, a Graxaim')
   })
 
   it('arquivo de HERÓI no modal de CA é recusado com mensagem de família', async () => {
