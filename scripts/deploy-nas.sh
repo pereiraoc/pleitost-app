@@ -40,9 +40,11 @@ VITE_BASE=/ npm run build -w app -- --mode nas
 npm run gen-thumbs
 bash scripts/check-dist.sh
 
-# -a preserva mtimes (o Caddy usa pra ETag/Last-Modified); --chmod garante
-# leitura pro usuário do Caddy mesmo com umask restrita de quem deploya.
-rsync -a --delete --chmod=D755,F644 --exclude='.nojekyll' \
+# -rt preserva mtimes (o Caddy usa pra ETag/Last-Modified) e nada mais: sem dono,
+# grupo, permissão, dispositivo nem link, que o rsync do outro lado (root) gravaria
+# como vieram. É a única forma que o NAS aceita neste deploy sem pedir aprovação.
+# --chmod dá 755/644 aos arquivos novos (leitura pro usuário do Caddy).
+rsync -rt --delete --chmod=D755,F644 --exclude='.nojekyll' \
   --rsync-path='sudo rsync' \
   app/dist/ "$NAS_HOST:$NAS_DIR/"
 echo "publicado: app/dist → $NAS_HOST:$NAS_DIR (https://rpg.adrenalindos.com)"
