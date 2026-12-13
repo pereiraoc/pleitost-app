@@ -139,6 +139,7 @@ export function useInterativaCtx(doc: VaultDoc, refs: HeroRefs): InterativaCtxSt
     const fmEfetivo = forma ? fmNaForma(fm, forma, refDoc) : fm
     const computed = computeInterativaCtx({
       fm: fmEfetivo,
+      emForma: forma !== null,
       refDoc,
       condicaoDocs,
       extraDocs,

@@ -384,6 +384,7 @@ function buildParameters(efeito: Dict): Record<string, string> {
   if (visual['nucleo']) params['Nucleo'] = 'sim'
   if (visual['realceEspecial'] === 'performance-bardica') params['PerformanceBardica'] = 'sim'
   if (str(visual['ancorar'])) params['Ancorar'] = str(visual['ancorar'])
+  if (asArray(links['requer']).length) params['Requer'] = asArray(links['requer']).map(String).join('|')
   if (escopo['aplicaEm'] === 'Aliados') params['ApenasAliados'] = 'sim'
   const ativa = asArray(links['ativa'])
   if (ativa.length > 0) params['AtivaEstado'] = String(ativa[0])

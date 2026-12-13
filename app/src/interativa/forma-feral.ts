@@ -129,8 +129,10 @@ export function fmNaForma(
   const armas = (inventario['Armas'] ?? {}) as Record<string, unknown>
   return {
     ...fm,
-    Ataques: { ...ataques, Lista: [...linhas.map((r) => ({ ...r, Atributo: melhor('FOR') })), ...naturais] },
-    Inventario: { ...inventario, Armas: { ...armas, Lista: [] } },
+    Ataques: { ...ataques, Lista: linhas.map((r) => ({ ...r, Atributo: melhor('FOR') })) },
+    // na lista de ARMAS: é dela que o motor lê grupo e propriedades (Aspectos,
+    // Apunhalante…)
+    Inventario: { ...inventario, Armas: { ...armas, Lista: naturais } },
   }
 }
 
@@ -175,4 +177,28 @@ export function periciaNaForma(
 ): ProfRow | null {
   if (!forma?.pericias.includes(acao)) return null
   return { ...row, Atributo: 'INT', Proficiencia: maiorRank(profLetter(row) as Rank, profDruidica(fm)) }
+}
+
+/** Nome do efeito-pai que as notas usam pra dizer "em qualquer Forma Feral". */
+export const FORMA_FERAL = 'Forma Feral'
+
+/** Efeito que a nota faz depender de estar em Forma Feral (`links.requer`) —
+ *  não tem botão: vale sozinho enquanto houver forma ligada. */
+export function dependeDeForma(d: { parameters: Record<string, string> }): boolean {
+  return (d.parameters['Requer'] ?? '').split('|').includes(FORMA_FERAL)
+}
+
+/** Aspecto: estado que encanta os ataques naturais — só existe em forma. */
+export function ehAspecto(d: { tipo?: string; aplicacao?: string; sharedFrom?: string }): boolean {
+  return d.tipo === 'Estado' && d.aplicacao === 'AtaqueNatural' && !d.sharedFrom
+}
+
+/** Elementos do Círculo Druídico do herói — "Círculo do Oceano (Água e Terra)". */
+export function elementosDoCirculo(fm: Record<string, unknown>): string[] {
+  for (const e of listaEntries(fmPath(fm, 'Habilidades', 'Lista'))) {
+    const nome = e.target.split('/').pop()!
+    const par = /^C[íi]rculo do [^(]*\(([^)]+)\)/.exec(nome)
+    if (par) return par[1]!.split(/\s+e\s+/i).map((s) => s.trim())
+  }
+  return []
 }

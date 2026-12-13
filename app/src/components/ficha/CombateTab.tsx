@@ -18,7 +18,16 @@
 import { formulaCtxDeMagia, rolagensDaMagia, type FormulaCtx } from '../../interativa/formula-ctx'
 import { execucaoDe } from '../../interativa/execucao'
 import { efeitoServeNaArma } from '../../interativa/build-effect-context'
-import { defesaNaForma, fmNaForma, formasDoHeroi, periciaNaForma, type FormaFeral } from '../../interativa/forma-feral'
+import {
+  defesaNaForma,
+  dependeDeForma,
+  ehAspecto,
+  elementosDoCirculo,
+  fmNaForma,
+  formasDoHeroi,
+  periciaNaForma,
+  type FormaFeral,
+} from '../../interativa/forma-feral'
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { custoIcone } from '../AcaoIcone'
 import { reskinExecucao, reskinName, reskinText, reskinUpper } from '../../data/reskin'
@@ -1658,6 +1667,96 @@ function ArmaPropToggles({
   )
 }
 
+/** Aspecto da Forma Feral: liga/desliga, EM investida e (no Elemental) o
+ *  elemento. */
+function AspectoChip({
+  desc,
+  on,
+  seletores,
+  onToggle,
+  onSel,
+}: {
+  desc: EffectDescriptor
+  on: boolean
+  seletores: Record<string, unknown>
+  onToggle: () => void
+  onSel: (chave: string, valor: unknown) => void
+}) {
+  const em = desc.numericSelector
+  const chaveEm = em ? `${desc.label}::${em.label}` : ''
+  const atual = em ? num(seletores[chaveEm] ?? em.min) : 0
+  const passo: CSSProperties = {
+    width: 20,
+    height: 20,
+    background: 'var(--card)',
+    border: '1px solid var(--line2)',
+    color: 'var(--text)',
+    fontFamily: 'var(--mono)',
+    fontWeight: 700,
+    cursor: 'pointer',
+  }
+  return (
+    <span
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 7,
+        flexWrap: 'wrap',
+        padding: '6px 11px',
+        background: on ? 'color-mix(in srgb,var(--accent) 18%,var(--panel))' : 'var(--panel)',
+        border: `1px solid color-mix(in srgb,var(--accent) ${on ? 70 : 28}%,var(--line2))`,
+        fontSize: 13,
+      }}
+    >
+      <button
+        onClick={onToggle}
+        aria-pressed={on}
+        style={{ background: 'transparent', border: 'none', color: 'var(--text)', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+      >
+        {on ? desc.parameters['IconeLigado'] || '✅' : desc.parameters['IconeDesligado'] || '🚫'} {reskinName(desc.label)}
+      </button>
+      {on && em ? (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <button
+            title={`Diminuir ${em.label} (${desc.label})`}
+            disabled={atual <= em.min}
+            onClick={() => onSel(chaveEm, Math.max(em.min, atual - em.step))}
+            style={{ ...passo, opacity: atual <= em.min ? 0.4 : 1 }}
+          >
+            −
+          </button>
+          <span style={{ fontFamily: 'var(--mono)', fontWeight: 700 }}>{atual} EM</span>
+          <button
+            title={`Aumentar ${em.label} (${desc.label})`}
+            disabled={atual >= em.max}
+            onClick={() => onSel(chaveEm, Math.min(em.max, atual + em.step))}
+            style={{ ...passo, opacity: atual >= em.max ? 0.4 : 1 }}
+          >
+            +
+          </button>
+        </span>
+      ) : null}
+      {on
+        ? desc.selectors.map((s) => (
+            <select
+              key={s.label}
+              aria-label={`${s.label} (${desc.label})`}
+              value={str(seletores[`${desc.label}::${s.label}`]) || s.options[0]}
+              onChange={(e) => onSel(`${desc.label}::${s.label}`, e.target.value)}
+              style={{ background: 'var(--card)', border: '1px solid var(--line2)', color: 'var(--text)', fontSize: 11 }}
+            >
+              {s.options.map((o) => (
+                <option key={o} value={o}>
+                  {reskinText(o)}
+                </option>
+              ))}
+            </select>
+          ))
+        : null}
+    </span>
+  )
+}
+
 function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; inter: InterativaCtxState }) {
   const model = useHeroModel(doc, 'combate')
   const assets = useAssetIndex()
@@ -1688,8 +1787,16 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
   // max(FOR, AGI) (empate em FOR), igual às armas do inventário.
   // na Forma Feral não se empunha nada, nem os ataques de artefato
   const customAtaques = forma ? [] : collectCustomAtaques(inter.descriptors, attrs['FOR'] ?? 0, attrs['AGI'] ?? 0)
+  // bônus de item das regras de "ataques desarmados" (Pulseira da Potência): o
+  // merge não os distribui por linha, e os ataques da forma são desarmados
+  const empunhadas = forma
+    ? armasFm.map((a) => ({
+        ...a,
+        Bonus_Item: Math.max(num(a['Bonus_Item']), num(rules?.calculated?.['Ataques.Lista.{Desarmadas}.Bonus_Item'])),
+      }))
+    : armasFm
   const armas: Record<string, unknown>[] = [
-    ...armasFm,
+    ...empunhadas,
     ...naturaisFm,
     ...customAtaques.map((c) => ({
       Nome: c.link,
@@ -1769,6 +1876,7 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
         d.origem !== 'Propriedade' &&
         !d.sharedFrom &&
         d.parameters['Ancorar'] === 'AtaquesEAcoes' &&
+        !dependeDeForma(d) &&
         !COMB_CHIPS.some((c) => c.n === d.label)
       if (d.tipo !== 'AçãoLocal' && !estadoAncorado) continue
       if (d.sharedFrom && !(d.escopo === 'CompartilhadoGrupo' || d.compartilhar === 'Grupo')) continue
@@ -1948,9 +2056,32 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
       delete nextCond[outra.label]
     }
     if (forma?.label !== f.label) nextEfeitos[f.label] = { on: true }
+    // dissipar (ou trocar) a forma leva os aspectos junto
+    for (const a of aspectos) delete nextEfeitos[a.label]
     model.setVolatile('Interativa.Efeitos_Ativos', nextEfeitos)
     model.setVolatile('Interativa.Condicoes_Ativas', nextCond)
   }
+  const aspectos = [...new Map(inter.descriptors.filter(ehAspecto).map((d) => [d.label, d])).values()]
+  const seletores = (fmPath(fm, 'Interativa', 'Seletores') ?? {}) as Record<string, unknown>
+  // O estado do aspecto vive em Efeitos_Ativos + Seletores (nunca nas
+  // condições, senão ele apareceria na lista de CONDIÇÕES).
+  const toggleAspecto = (d: EffectDescriptor) => {
+    const nextEfeitos = { ...efeitos }
+    if (isEfeitoOn(nextEfeitos[d.label])) delete nextEfeitos[d.label]
+    else {
+      nextEfeitos[d.label] = { on: true }
+      const nextSel = { ...seletores }
+      if (d.numericSelector) nextSel[`${d.label}::${d.numericSelector.label}`] ??= d.numericSelector.min
+      const circulo = elementosDoCirculo(fm)
+      for (const s of d.selectors) {
+        nextSel[`${d.label}::${s.label}`] ??= s.options.find((o) => circulo.includes(o)) ?? s.options[0]
+      }
+      model.setVolatile('Interativa.Seletores', nextSel)
+    }
+    model.setVolatile('Interativa.Efeitos_Ativos', nextEfeitos)
+  }
+  const setSeletor = (chave: string, valor: unknown) =>
+    model.setVolatile('Interativa.Seletores', { ...seletores, [chave]: valor })
 
   const rowStyle: CSSProperties = {
     display: 'flex',
@@ -2040,6 +2171,18 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
             </button>
           )
         })}
+        {forma
+          ? aspectos.map((d) => (
+              <AspectoChip
+                key={d.label}
+                desc={d}
+                on={isEfeitoOn(efeitos[d.label])}
+                seletores={seletores}
+                onToggle={() => toggleAspecto(d)}
+                onSel={setSeletor}
+              />
+            ))
+          : null}
         {acaoLocalChips.map((c) => {
           const on = isEfeitoOn(efeitos[c.key]) || isCondicaoOn(interState.condicoes[c.key]) ? 1 : 0
           return (

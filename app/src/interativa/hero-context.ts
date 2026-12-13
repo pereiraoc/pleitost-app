@@ -32,6 +32,7 @@ import { buildCatalog, buildConditionContext, type ConditionCatalog } from './bu
 import { parseConditionRules, type ParsedConditionEntry } from './parse-condition-rule'
 import { blocoParaDescritor, blocoTier, BUILTIN_EFEITOS_BLOCOS, type EffectDescriptor } from './descriptor'
 import { buildEffectContext } from './build-effect-context'
+import { dependeDeForma, ehAspecto, FORMA_FERAL } from './forma-feral'
 import { makeArmaPropsLookup, wikilinkBasename, type ArmaPropsLookup, type EngineModel } from './guard-evaluator'
 import { mergeContexts } from './merge'
 import { collectCustomAtaques } from './arma-custom'
@@ -223,6 +224,8 @@ function ownedTiersByDoc(fm: Record<string, unknown>): Map<string, Set<string>> 
 }
 
 export interface DescriptorSources {
+  /** Há uma Forma Feral ligada (o FM já é o da forma). */
+  emForma?: boolean
   /** FM (com overlay) do herói. */
   fm: Record<string, unknown>
   /** Resolvedor wikilink→doc (mesma semântica do HeroRefs.refDoc). */
@@ -376,6 +379,16 @@ export function computeInterativaCtx(sources: DescriptorSources): InterativaComp
   const recursosCombate = recursosCombateDoHeroi(sources.fm, sources.refDoc)
   if (recursosCombate.length) {
     model.interativa.recursosRestantes.combate = valoresParaGuardas(sources.fm, recursosCombate)
+  }
+  // Forma Feral: o que a nota faz depender dela vale sozinho (só neste cálculo,
+  // nada é gravado); fora de forma, nem isso nem os aspectos ficam ligados.
+  const ativos = model.interativa.efeitosAtivos
+  if (sources.emForma) ativos[FORMA_FERAL] = { on: true }
+  for (const d of descriptors) {
+    if (dependeDeForma(d)) {
+      if (sources.emForma) ativos[d.label] = { on: true }
+      else delete ativos[d.label]
+    } else if (ehAspecto(d) && !sources.emForma) delete ativos[d.label]
   }
   const catalog = conditionCatalogFromDocs(sources.condicaoDocs)
   const armaPropsLookup = armaPropsLookupFromFm(sources.fm, sources.refDoc)
