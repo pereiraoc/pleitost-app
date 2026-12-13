@@ -33,7 +33,15 @@ import { parseConditionRules, type ParsedConditionEntry } from './parse-conditio
 import { blocoParaDescritor, blocoTier, BUILTIN_EFEITOS_BLOCOS, type EffectDescriptor } from './descriptor'
 import { buildEffectContext } from './build-effect-context'
 import { dependeDeForma, ehAspecto, FORMA_FERAL } from './forma-feral'
-import { makeArmaPropsLookup, wikilinkBasename, type ArmaPropsLookup, type EngineModel } from './guard-evaluator'
+import { penalidadeDeForca } from './forca-arma'
+import { addAttackBySource, addDamageFixed } from './condition-context'
+import {
+  makeArmaPropsLookup,
+  wikilinkBasename,
+  wikilinkLabel,
+  type ArmaPropsLookup,
+  type EngineModel,
+} from './guard-evaluator'
 import { mergeContexts } from './merge'
 import { collectCustomAtaques } from './arma-custom'
 import { isCondicaoOn } from './state'
@@ -404,7 +412,27 @@ export function computeInterativaCtx(sources: DescriptorSources): InterativaComp
   }
   const condCtx = buildConditionContext(model.interativa.condicoesAtivas, catalog)
   const effCtx = buildEffectContext(model, descriptors, armaPropsLookup)
-  return { ctx: mergeContexts(condCtx, effCtx), model, descriptors, catalog, recursosCombate, armaPropsLookup }
+  // Propriedade Força: a penalidade entra no canal da própria arma, então vale
+  // no acerto, no dano, no AdO e nos tooltips como qualquer outro modificador.
+  const ctx = mergeContexts(condCtx, effCtx)
+  const duasMaos = (arma: string) => {
+    const st = model.interativa.condicoesAtivas?.['Segurar com Duas Mãos'] as { weaponSelector?: string } | undefined
+    return !!st && wikilinkBasename(st.weaponSelector ?? '') === arma
+  }
+  for (const { nome } of model.inventario.armas.lista) {
+    const base = wikilinkBasename(nome) ?? nome
+    const pen = penalidadeDeForca(sources.fm, {
+      nome: base,
+      grupo: armaPropsLookup.byGrupo?.get(base) ?? '',
+      propriedades: (armaPropsLookup.byName.get(base) ?? []).map(wikilinkLabel),
+      duasMaos: duasMaos(base),
+    })
+    if (!pen) continue
+    const rotulo = `Força ${pen.requisito} (FOR ${pen.forca})`
+    addAttackBySource(ctx, base, rotulo, pen.ataque)
+    addDamageFixed(ctx, rotulo, pen.dano, base)
+  }
+  return { ctx, model, descriptors, catalog, recursosCombate, armaPropsLookup }
 }
 
 // ──────────────────────────────────────────────────────────────────────────

@@ -18,6 +18,7 @@
 import { formulaCtxDeMagia, rolagensDaMagia, type FormulaCtx } from '../../interativa/formula-ctx'
 import { execucaoDe } from '../../interativa/execucao'
 import { efeitoServeNaArma } from '../../interativa/build-effect-context'
+import { penalidadeDeForca } from '../../interativa/forca-arma'
 import {
   defesaNaForma,
   dependeDeForma,
@@ -2259,7 +2260,14 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
             )
           : null
         const dano = danoRes ? danoRes.display : danoArmaDisplay(danoRaw, profArma)
-        const props = wikiLabels(inline['propriedades'])
+        const propsNota = wikiLabels(inline['propriedades'])
+        // Força insuficiente num arco também encurta o alcance
+        const semForca = penalidadeDeForca(fm, { nome: basename, grupo: grupoArma, propriedades: propsNota })
+        const props = semForca?.alcance
+          ? propsNota.map((p) =>
+              p.replace(/^Alcance (\d+)/, (_, n) => `Alcance ${Math.max(0, Number(n) + semForca.alcance)}`),
+            )
+          : propsNota
         const tipo = props.length ? props.join(' · ') : str(inline['tipo'])
         // TRAVA da propriedade `Inteligência X` (Armas Arcanônicas, 2026-09-10):
         // abaixo do INT exigido a arma não é usável — a linha mostra o motivo no

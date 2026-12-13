@@ -117,18 +117,21 @@ function renderCombate() {
 }
 
 describe('#374 — sem proficiência na arma: sem bônus de prof, sem dados extras', () => {
-  it('Montante (marcial, Marciais=N): mod = só FOR e dano 1d12+6', async () => {
+  it('Montante (marcial, Marciais=N): mod = só FOR (menos a Força 3 que falta)', async () => {
     renderCombate()
     const nome = await screen.findByText(/^Montante/)
     const row = nome.closest('div[style]')!.parentElement!
     // acerto: FOR puro (sem o +6 de Mestre que o bug somava). O mod vem
     // colado no nome no textContent ("Montante+0") — âncora no nome pra não
     // colidir com o "+6" do dano (1d12+6).
-    const esperado = FOR_CARLOS >= 0 ? `+${FOR_CARLOS}` : String(FOR_CARLOS)
+    // o Montante pede Força 3: cada ponto que falta tira 1 do acerto e do dano
+    const falta = Math.max(0, 3 - FOR_CARLOS)
+    const mod = FOR_CARLOS - falta
+    const esperado = mod >= 0 ? `+${mod}` : String(mod)
     expect(row.textContent).toContain(`Montante${esperado}`)
     expect(row.textContent).not.toContain(`Montante+${FOR_CARLOS + 6}`)
     // dano: dados base (1d12+6), sem os 2 dados de Mestre (3d12+6 era o bug)
-    expect(row.textContent).toContain('1d12+6')
+    expect(row.textContent).toContain(`1d12+${6 - falta}`)
     expect(row.textContent).not.toContain('3d12+6')
   }, 30000)
 
