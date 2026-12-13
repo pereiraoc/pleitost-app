@@ -1748,7 +1748,15 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
   const acaoLocalChips = (() => {
     const outMap = new Map<string, { key: string; rotulo: string; ic: string; desc: EffectDescriptor }>()
     for (const d of inter.descriptors) {
-      if (d.tipo !== 'AçãoLocal') continue
+      // e os ESTADOS que a nota ancora nos ataques (`visual.ancorar`: Alvo de
+      // Caça, Primeiro Ataque) — os que já são chip de combate ficam de fora
+      const estadoAncorado =
+        d.tipo === 'Estado' &&
+        d.origem !== 'Propriedade' &&
+        !d.sharedFrom &&
+        d.parameters['Ancorar'] === 'AtaquesEAcoes' &&
+        !COMB_CHIPS.some((c) => c.n === d.label)
+      if (d.tipo !== 'AçãoLocal' && !estadoAncorado) continue
       if (d.sharedFrom && !(d.escopo === 'CompartilhadoGrupo' || d.compartilhar === 'Grupo')) continue
       const key = composeStateKey(d.label, d.sharedFrom)
       if (outMap.has(key)) continue
