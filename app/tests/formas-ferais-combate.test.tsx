@@ -114,3 +114,49 @@ describe('Formas Ferais: ataques naturais', () => {
     expect(screen.queryByRole('button', { name: /Forma/ })).toBeNull()
   })
 })
+
+const valor = (rotulo: string) => Number(new RegExp(`${rotulo}(\\d+)`).exec(document.body.textContent!)![1])
+const todos = () => ({ defesa: valor('DEFESA'), vigor: valor('VIGOR'), evasao: valor('EVASÃO'), mov: valor('MOVIMENTO') })
+
+describe('Formas Ferais: o resto da forma', () => {
+  it('Defesa com INT, resistência da forma com proficiência druídica e movimento da forma', async () => {
+    renderCombate(druida())
+    await botao('Forma Brutal')
+    await waitFor(() => expect(ataques()).toEqual(['Adaga']))
+    const fora = todos()
+    await ligar('Forma Brutal') // movimento 4, resistência Vigor
+    await waitFor(() => expect(valor('DEFESA')).toBe(fora.defesa + 1)) // INT 3 no lugar de AGI 2
+    expect(valor('VIGOR')).toBe(fora.vigor + 2) // sem proficiência → Adepto
+    expect(valor('EVASÃO')).toBe(fora.evasao)
+    expect(valor('MOVIMENTO')).toBe(fora.mov)
+    await ligar('Forma Caçadora') // movimento 5, resistência Evasão
+    await waitFor(() => expect(valor('MOVIMENTO')).toBe(fora.mov + 1))
+    expect(valor('EVASÃO')).toBe(fora.evasao + 2)
+    expect(valor('VIGOR')).toBe(fora.vigor)
+  })
+
+  it('Tradição Duradoura sobe a proficiência druídica pra Experiente', async () => {
+    renderCombate(druida((fm) => fm.Habilidades.Lista.push({ '[[Tradição Duradoura]]': 'Manual' })))
+    await botao('Forma Brutal')
+    await waitFor(() => expect(ataques()).toEqual(['Adaga']))
+    const fora = todos()
+    await ligar('Forma Brutal')
+    await waitFor(() => expect(valor('VIGOR')).toBeGreaterThan(fora.vigor + 2))
+  })
+
+  it('mostra habilidades e benefícios da forma, e o modificador nas ações de perícia dela', async () => {
+    renderCombate(druida())
+    await ligar('Forma Brutal')
+    await waitFor(() => expect(document.querySelector('[data-forma]')).not.toBeNull())
+    const bloco = document.querySelector('[data-forma]')!.textContent!
+    expect(bloco).toContain('Esmagar Presa')
+    expect(bloco).toContain('Abaladas')
+    fireEvent.click(screen.getByRole('button', { name: /PERÍCIAS/ }))
+    await waitFor(() => expect(document.querySelectorAll('[data-acao-forma]').length).toBeGreaterThan(0))
+    const nomes = [...document.querySelectorAll<HTMLElement>('[data-acao-forma]')].map((e) => e.dataset.acaoForma)
+    expect(nomes).toContain('Empurrar')
+    expect(nomes).not.toContain('Cambalhota')
+    // INT 3 + Adepto
+    expect(document.querySelector('[data-acao-forma="Empurrar"]')!.textContent).toContain('+5')
+  })
+})

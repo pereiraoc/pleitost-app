@@ -291,13 +291,17 @@ export function resistenciaBreakdown(row: ProfRow, attrs: Record<string, number>
  *  crua + AGI + Item + Especialização; título = nome do movimento
  *  ("Terrestre"); header 👣; total SEM sinal. (Linhas de condição da
  *  Interativa ficam fora — a ficha lê o modelo salvo.) */
-export function movimentoBreakdown(row: ProfRow, attrs: Record<string, number>): BreakdownResult {
+export function movimentoBreakdown(
+  row: ProfRow,
+  attrs: Record<string, number>,
+  base = MOVIMENTO_BASE,
+): BreakdownResult {
   const agi = attrs['AGI'] ?? 0
   const item = num(row.Bonus_Item)
   const especial = num(row.Bonus_Especial)
-  const total = MOVIMENTO_BASE + agi + item + especial
+  const total = base + agi + item + especial
   const parts: BreakdownPart[] = []
-  pushPart(parts, E.Base, 'Base', MOVIMENTO_BASE, true, true)
+  pushPart(parts, E.Base, 'Base', base, true, true)
   pushPart(parts, E.Atributo, 'AGI', agi, true)
   pushPart(parts, E.Item, 'Item', item, true)
   pushPart(parts, E.Especializacao, 'Especialização', especial, true)

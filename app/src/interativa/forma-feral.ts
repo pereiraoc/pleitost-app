@@ -3,7 +3,18 @@
 // são as da nota Tradição Druídica (Guardião); os dados de cada forma vêm do
 // bloco `forma:` da nota da ação (Forma Brutal etc.), escolhida em Acoes.Lista.
 import type { VaultDoc } from '../data/types'
-import { docField, fmOf, fmPath, heroAtributos, listaEntries, num, str, wikiTarget } from '../components/ficha/hero-model'
+import {
+  docField,
+  fmOf,
+  fmPath,
+  heroAtributos,
+  listaEntries,
+  num,
+  profLetter,
+  str,
+  wikiTarget,
+  type ProfRow,
+} from '../components/ficha/hero-model'
 import { isEfeitoOn } from './state'
 
 export interface FormaFeral {
@@ -121,4 +132,47 @@ export function fmNaForma(
     Ataques: { ...ataques, Lista: [...linhas.map((r) => ({ ...r, Atributo: melhor('FOR') })), ...naturais] },
     Inventario: { ...inventario, Armas: { ...armas, Lista: [] } },
   }
+}
+
+type Rank = 'N' | 'A' | 'E' | 'M'
+const ORDEM: Record<Rank, number> = { N: 0, A: 1, E: 2, M: 3 }
+export const maiorRank = (a: Rank, b: Rank): Rank => (ORDEM[b] > ORDEM[a] ? b : a)
+
+/** Proficiência druídica: Adepto de partida; Experiente com a Tradição
+ *  Duradoura (ou no 7º nível do Treinamento de Druida); Mestre com a Tradição
+ *  Eterna. As notas dizem isso em texto — esta é a única tabela disso no app. */
+export function profDruidica(fm: Record<string, unknown>): Rank {
+  const nomes = listaEntries(fmPath(fm, 'Habilidades', 'Lista')).map((e) => e.target.split('/').pop()!)
+  const tem = (inicio: string) => nomes.some((n) => n.startsWith(inicio))
+  if (tem('Tradição Eterna')) return 'M'
+  if (tem('Tradição Duradoura')) return 'E'
+  if (tem('Treinamento de Druida') && num(fm['Nível']) >= 7) return 'E'
+  return 'A'
+}
+
+/** Linha de Defesa/Resistência dentro da forma: a Defesa pode usar INT no lugar
+ *  de AGI; a resistência da forma pode usar a proficiência druídica. */
+export function defesaNaForma(row: ProfRow, forma: FormaFeral | null, fm: Record<string, unknown>): ProfRow {
+  if (!forma) return row
+  const nome = str(row.Nome)
+  if (nome === 'Defesa') {
+    const { values: at } = heroAtributos(fm)
+    return (at['INT'] ?? 0) > (at[str(row.Atributo)] ?? 0) ? { ...row, Atributo: 'INT' } : row
+  }
+  // a nota chama Reflexo de Evasão
+  const alvo = forma.resistencia === 'Evasão' ? 'Reflexo' : forma.resistencia
+  if (nome !== alvo) return row
+  return { ...row, Proficiencia: maiorRank(profLetter(row) as Rank, profDruidica(fm)) }
+}
+
+/** Ação de perícia em que a forma se especializa: proficiência druídica com
+ *  INT. Devolve a linha a usar (null se a forma não cobre a ação). */
+export function periciaNaForma(
+  row: ProfRow,
+  acao: string,
+  forma: FormaFeral | null,
+  fm: Record<string, unknown>,
+): ProfRow | null {
+  if (!forma?.pericias.includes(acao)) return null
+  return { ...row, Atributo: 'INT', Proficiencia: maiorRank(profLetter(row) as Rank, profDruidica(fm)) }
 }

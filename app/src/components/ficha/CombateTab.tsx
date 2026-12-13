@@ -18,7 +18,7 @@
 import { formulaCtxDeMagia, rolagensDaMagia, type FormulaCtx } from '../../interativa/formula-ctx'
 import { execucaoDe } from '../../interativa/execucao'
 import { efeitoServeNaArma } from '../../interativa/build-effect-context'
-import { fmNaForma, formasDoHeroi, type FormaFeral } from '../../interativa/forma-feral'
+import { defesaNaForma, fmNaForma, formasDoHeroi, periciaNaForma, type FormaFeral } from '../../interativa/forma-feral'
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { custoIcone } from '../AcaoIcone'
 import { reskinExecucao, reskinName, reskinText, reskinUpper } from '../../data/reskin'
@@ -644,7 +644,9 @@ function DefesasRow({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; inter
   // Interativos entram POR CIMA via applyTarget(inter.ctx,…). Volátil intacto.
   const fm = rules?.derivedFm ?? model.fm
   const { values: attrs } = heroAtributos(fm)
-  const defesas = (fmPath(fm, 'Defesas_Resistencias', 'Lista') ?? []) as ProfRow[]
+  const defesas = ((fmPath(fm, 'Defesas_Resistencias', 'Lista') ?? []) as ProfRow[]).map((d) =>
+    defesaNaForma(d, inter.forma, fm),
+  )
   const sentidos = (fmPath(fm, 'Sentidos', 'Lista') ?? []) as ProfRow[]
   const interState = interativa(fm)
   // #570: usos de habilidades/técnicas aprendidas (Curativo Herbal 4/dia…) —
@@ -924,8 +926,11 @@ function DefesasRow({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; inter
           const movs = (fmPath(fm, 'Movimento', 'Lista') ?? []) as ProfRow[]
           if (!movs.length) return null
           const applied = applyTarget(inter.ctx, { kind: 'number', key: 'movimento' })
+          // na Forma Feral o terrestre parte do movimento da forma
+          const baseDe = (r: ProfRow) =>
+            inter.forma && str(r.Nome) === 'Terrestre' ? inter.forma.movimento : MOVIMENTO_BASE
           const totalOf = (r: ProfRow) =>
-            MOVIMENTO_BASE + (attrs['AGI'] ?? 0) + num(r.Bonus_Item) + num(r.Bonus_Especial)
+            baseDe(r) + (attrs['AGI'] ?? 0) + num(r.Bonus_Item) + num(r.Bonus_Especial)
           const principal = movs.reduce((a, b) => (totalOf(b) > totalOf(a) ? b : a), movs[0]!)
           const outros = movs.filter((r) => r !== principal)
           const outrosHtml = outros.length
@@ -950,7 +955,7 @@ function DefesasRow({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; inter
             >
               <TipHover
                 html={
-                  renderBreakdownHtml(movimentoBreakdown(principal, attrs)) +
+                  renderBreakdownHtml(movimentoBreakdown(principal, attrs, baseDe(principal))) +
                   outrosHtml +
                   modAppendixHtml('Movimento — Efeitos', applied.entries)
                 }
@@ -1930,6 +1935,7 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
   const manobraMod = manobraBase !== null ? manobraBase + manobraApplied.delta : null
   // Regra do compêndio de cada manobra (Derrubar/Agarrar/Desarmar) pro tooltip.
   const manobraRuleDoc = useNamedDocs([...MANOBRAS])
+  const habilidadeDaForma = useNamedDocs(forma?.habilidades ?? [])
   /** Na Forma Feral, só as manobras da forma. */
   const manobras: readonly string[] = forma ? forma.manobras : MANOBRAS
   const formas = formasDoHeroi(fm, inter.refDoc)
@@ -2403,6 +2409,36 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
         )
       })}
 
+      {forma ? (
+        <div data-forma={forma.label} style={{ ...rowStyle, flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+          <span style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{ fontWeight: 600, fontSize: 14 }}>
+              {forma.iconeLigado} {reskinName(forma.label)}
+            </span>
+            {forma.habilidades.map((h) => (
+              <ItemHover key={h} doc={habilidadeDaForma(h)} fullBody>
+                <span
+                  style={{
+                    padding: '5px 11px',
+                    background: 'var(--card)',
+                    border: '1px solid var(--line2)',
+                    fontSize: 12.5,
+                    color: 'var(--blue)',
+                  }}
+                >
+                  {reskinName(h)}
+                </span>
+              </ItemHover>
+            ))}
+          </span>
+          {forma.beneficios ? (
+            <span style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.4 }}>
+              {reskinText(wikiStrip(forma.beneficios))}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
       {manobraMod !== null ? (
         <div style={{ ...rowStyle, gap: 12 }}>
           <span style={{ fontSize: 19, flex: 'none' }}>{tokens.emojis.combate.Ataque}</span>
@@ -2681,6 +2717,27 @@ function PericiasPanel({ doc, inter }: { doc: VaultDoc; inter: InterativaCtxStat
                         )
                       })()}
                       {reskinName(ac.basename ?? '')}
+                      {(() => {
+                        // Forma Feral: proficiência druídica + INT, quando render mais
+                        const naForma = periciaNaForma(row, ac.basename ?? '', inter.forma, fm)
+                        if (!naForma) return null
+                        const delta = applyTarget(inter.ctx, {
+                          kind: 'skill',
+                          pericia: slugify(str(row.Nome)),
+                          attr: 'INT' as AtributoId,
+                        }).delta
+                        const comForma = rowMod(naForma, attrs) + delta
+                        if (comForma <= mod) return null
+                        return (
+                          <span
+                            data-acao-forma={ac.basename}
+                            title={`${inter.forma!.label}: INT e proficiência druídica`}
+                            style={{ fontFamily: 'var(--mono)', fontSize: 11, fontWeight: 700, color: toneColor('bonus') }}
+                          >
+                            {inter.forma!.iconeLigado} {signed(comForma)}
+                          </span>
+                        )
+                      })()}
                       {(() => {
                         // #605: quanto a ação recupera (campo `recupera` da nota
                         // × níveis de proficiência da perícia da linha).
