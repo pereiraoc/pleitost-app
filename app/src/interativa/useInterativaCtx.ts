@@ -21,6 +21,7 @@ import {
 } from './hero-context'
 import type { EffectDescriptor } from './descriptor'
 import { useSharedAllyDescriptors } from './aliados'
+import { armasDaForma, fmNaForma, formaAtiva, type FormaFeral } from './forma-feral'
 import { composeStateKey } from './state'
 import { tesourosComImplementos } from '../data/implementos'
 
@@ -46,6 +47,10 @@ export function useCondicaoDocs(): { docs: VaultDoc[]; loaded: boolean } {
 }
 
 export interface InterativaCtxState extends InterativaComputed {
+  /** Forma Feral ligada (null fora de forma). */
+  forma: FormaFeral | null
+  /** Docs do herói MAIS os carregados aqui (propriedades e armas naturais). */
+  refDoc: (value: unknown) => VaultDoc | undefined
   loaded: boolean
   /** Docs da pasta de condições (fonte dos chips do popover CONDIÇÕES). */
   condicaoDocs: VaultDoc[]
@@ -65,6 +70,18 @@ export function useInterativaCtx(doc: VaultDoc, refs: HeroRefs): InterativaCtxSt
   const { docs: allExtra, loaded } = useCondicaoDocs()
   // F2 (#347): efeitos compartilhados pelos aliados de grupo (sharedFrom).
   const shared = useSharedAllyDescriptors(doc, fm)
+
+  // Forma Feral ligada: as armas naturais dela entram no lugar das empunhadas —
+  // os docs delas não estão nos refs do herói (não são do FM salvo).
+  const forma = useMemo(() => formaAtiva(fm, refs.refDoc), [fm, refs])
+  const naturalIds = useMemo(() => {
+    if (!forma) return []
+    return armasDaForma(fm, forma).flatMap((nome) => {
+      const res = catalog.resolve(nome)
+      return res.kind === 'doc' ? [res.id] : []
+    })
+  }, [fm, forma, catalog])
+  const naturalDocs = useDocs(naturalIds)
 
   // 2ª fase de carga: propriedades INTRÍNSECAS das armas equipadas (inline
   // `propriedades::` do doc da arma — Apunhalante etc.) declaram efeitos e
@@ -86,6 +103,13 @@ export function useInterativaCtx(doc: VaultDoc, refs: HeroRefs): InterativaCtxSt
         }
       }
     }
+    for (const doc of naturalDocs?.values() ?? []) {
+      const raw = docField(doc, 'propriedades')
+      for (const p of Array.isArray(raw) ? raw : []) {
+        const res = catalog.resolve(wikiTarget(str(p)))
+        if (res.kind === 'doc') out.add(res.id)
+      }
+    }
     // Report 362a7f82: propriedades das armas CUSTOM (tipo: Arma) dos tesouros.
     for (const t of tesourosComImplementos(fm)) {
       for (const raw of propsDeArmasCustom(fmOf(refs.refDoc(t))['Efeitos_Interativos'])) {
@@ -94,7 +118,7 @@ export function useInterativaCtx(doc: VaultDoc, refs: HeroRefs): InterativaCtxSt
       }
     }
     return [...out]
-  }, [fm, refs, catalog])
+  }, [fm, refs, catalog, naturalDocs])
   const propDocs = useDocs(propIds)
 
   return useMemo(() => {
@@ -105,14 +129,16 @@ export function useInterativaCtx(doc: VaultDoc, refs: HeroRefs): InterativaCtxSt
       const fromRefs = refs.refDoc(value)
       if (fromRefs) return fromRefs
       const target = str(value).replace(/^\[\[|\]\]$/g, '').split('|')[0]!.trim()
-      if (target && propDocs) {
+      if (target) {
         const res = catalog.resolve(target)
-        if (res.kind === 'doc') return propDocs.get(res.id)
+        if (res.kind === 'doc') return propDocs?.get(res.id) ?? naturalDocs?.get(res.id)
       }
       return undefined
     }
+    // fora de forma a ficha é a salva; na forma, a dos ataques naturais
+    const fmEfetivo = forma ? fmNaForma(fm, forma, refDoc) : fm
     const computed = computeInterativaCtx({
-      fm,
+      fm: fmEfetivo,
       refDoc,
       condicaoDocs,
       extraDocs,
@@ -121,9 +147,12 @@ export function useInterativaCtx(doc: VaultDoc, refs: HeroRefs): InterativaCtxSt
     return {
       ...computed,
       condicaoDocs,
-      loaded: loaded && refs.loaded && propDocs !== undefined && shared.loaded,
+      forma,
+      refDoc,
+      loaded:
+        loaded && refs.loaded && propDocs !== undefined && naturalDocs !== undefined && shared.loaded,
     }
-  }, [fm, refs, catalog, allExtra, loaded, propDocs, shared])
+  }, [fm, refs, catalog, allExtra, loaded, propDocs, naturalDocs, forma, shared])
 }
 
 // ──────────────────────────────────────────────────────────────────────────

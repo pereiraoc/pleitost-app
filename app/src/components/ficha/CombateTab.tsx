@@ -18,6 +18,7 @@
 import { formulaCtxDeMagia, rolagensDaMagia, type FormulaCtx } from '../../interativa/formula-ctx'
 import { execucaoDe } from '../../interativa/execucao'
 import { efeitoServeNaArma } from '../../interativa/build-effect-context'
+import { fmNaForma, formasDoHeroi, type FormaFeral } from '../../interativa/forma-feral'
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { custoIcone } from '../AcaoIcone'
 import { reskinExecucao, reskinName, reskinText, reskinUpper } from '../../data/reskin'
@@ -1655,10 +1656,17 @@ function ArmaPropToggles({
 function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; inter: InterativaCtxState }) {
   const model = useHeroModel(doc, 'combate')
   const assets = useAssetIndex()
-  const rules = useHeroRules(model.fm)
+  // Forma Feral: as regras rodam sobre a ficha "na forma" pra que os bônus de
+  // ataque desarmado alcancem os ataques naturais.
+  const forma = inter.forma
+  const fmRegras = useMemo(
+    () => (forma ? fmNaForma(model.fm, forma, inter.refDoc) : model.fm),
+    [model.fm, forma, inter.refDoc],
+  )
+  const rules = useHeroRules(fmRegras)
   // Base derivada (atributos/proficiência de ataque cascateados); Efeitos
   // Interativos (Vantagem de Combate, Apunhalante…) somam por cima via inter.ctx.
-  const fm = rules?.derivedFm ?? model.fm
+  const fm = rules?.derivedFm ?? fmRegras
   const { values: attrs } = heroAtributos(fm)
   const profAtaque = str(fmPath(fm, 'Ataques', 'Proficiencia'))
   const armasFm = (fmPath(fm, 'Inventario', 'Armas', 'Lista') ?? []) as Record<string, unknown>[]
@@ -1673,7 +1681,8 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
   // (mesma pipeline de dano/AdO/tooltip). `__custom` carrega os stats inline.
   // #393: passa AGI também — a propriedade Precisa faz o ataque custom usar
   // max(FOR, AGI) (empate em FOR), igual às armas do inventário.
-  const customAtaques = collectCustomAtaques(inter.descriptors, attrs['FOR'] ?? 0, attrs['AGI'] ?? 0)
+  // na Forma Feral não se empunha nada, nem os ataques de artefato
+  const customAtaques = forma ? [] : collectCustomAtaques(inter.descriptors, attrs['FOR'] ?? 0, attrs['AGI'] ?? 0)
   const armas: Record<string, unknown>[] = [
     ...armasFm,
     ...naturaisFm,
@@ -1693,7 +1702,7 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
   const propBase = (p: string) => p.replace(/\s+\d+(\/\d+)?\s*$/, '').trim()
   const propRuleDoc = useNamedDocs([
     ...[...armasFm, ...naturaisFm].flatMap((a) =>
-      wikiLabels(docField(refs.refDoc(a['Nome']), 'propriedades')).map(propBase),
+      wikiLabels(docField(inter.refDoc(a['Nome']), 'propriedades')).map(propBase),
     ),
     ...customAtaques.flatMap((c) => wikiLabels(c.propriedades).map(propBase)),
   ])
@@ -1921,6 +1930,21 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
   const manobraMod = manobraBase !== null ? manobraBase + manobraApplied.delta : null
   // Regra do compêndio de cada manobra (Derrubar/Agarrar/Desarmar) pro tooltip.
   const manobraRuleDoc = useNamedDocs([...MANOBRAS])
+  /** Na Forma Feral, só as manobras da forma. */
+  const manobras: readonly string[] = forma ? forma.manobras : MANOBRAS
+  const formas = formasDoHeroi(fm, inter.refDoc)
+  // Uma forma por vez: ligar uma dissipa a outra.
+  const toggleForma = (f: FormaFeral) => {
+    const nextEfeitos = { ...efeitos }
+    const nextCond = { ...interState.condicoes }
+    for (const outra of formas) {
+      delete nextEfeitos[outra.label]
+      delete nextCond[outra.label]
+    }
+    if (forma?.label !== f.label) nextEfeitos[f.label] = { on: true }
+    model.setVolatile('Interativa.Efeitos_Ativos', nextEfeitos)
+    model.setVolatile('Interativa.Condicoes_Ativas', nextCond)
+  }
 
   const rowStyle: CSSProperties = {
     display: 'flex',
@@ -1984,6 +2008,32 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
             </button>
           )
         })}
+        {formas.map((f) => {
+          const on = forma?.label === f.label ? 1 : 0
+          return (
+            <button
+              key={f.label}
+              onClick={() => toggleForma(f)}
+              aria-pressed={on === 1}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 9,
+                padding: '8px 15px',
+                background: `color-mix(in srgb,var(--accent) ${8 + on * 16}%,var(--panel))`,
+                border: `1px solid color-mix(in srgb,var(--accent) ${32 + on * 48}%,var(--line2))`,
+                color: on ? 'var(--accent)' : 'var(--text)',
+                fontWeight: 600,
+                fontSize: 13,
+                cursor: 'pointer',
+                clipPath: 'polygon(0 0,100% 0,100% 100%,8px 100%,0 calc(100% - 8px))',
+              }}
+            >
+              <span style={{ fontSize: 15 }}>{on ? f.iconeLigado : f.iconeDesligado}</span>
+              {reskinName(f.label)}
+            </button>
+          )
+        })}
         {acaoLocalChips.map((c) => {
           const on = isEfeitoOn(efeitos[c.key]) || isCondicaoOn(interState.condicoes[c.key]) ? 1 : 0
           return (
@@ -2030,7 +2080,7 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
         const basename = cust ? cust.label : (wikiTarget(str(arma['Nome'])).split('/').pop() ?? nome)
         // Custom: o doc do artefato (via `link`) dá figura/hover; os stats vêm
         // inline (dano/tipo/propriedades já resolvidos por FOR).
-        const armaDoc = refs.refDoc(arma['Nome'])
+        const armaDoc = inter.refDoc(arma['Nome'])
         // Base v2: stats da arma (dano/tipo/propriedades) estão no FRONTMATTER;
         // merge (inline vence em up/prev/next) pra ler nos dois formatos.
         const inline = cust
@@ -2381,7 +2431,7 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
             </TipHover>
           </span>
           <span style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
-            {MANOBRAS.map((m) => (
+            {manobras.map((m) => (
               <ItemHover key={m} doc={manobraRuleDoc(m)} fullBody>
                 <span
                   style={{

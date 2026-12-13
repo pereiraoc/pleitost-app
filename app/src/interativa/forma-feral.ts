@@ -1,0 +1,124 @@
+// FORMAS FERAIS do Druida — porte do plugin autosheet
+// (runtime/condicoes/feral-form.ts + extract/inject-feral-weapons.ts). As regras
+// são as da nota Tradição Druídica (Guardião); os dados de cada forma vêm do
+// bloco `forma:` da nota da ação (Forma Brutal etc.), escolhida em Acoes.Lista.
+import type { VaultDoc } from '../data/types'
+import { docField, fmOf, fmPath, heroAtributos, listaEntries, num, str, wikiTarget } from '../components/ficha/hero-model'
+import { isEfeitoOn } from './state'
+
+export interface FormaFeral {
+  label: string
+  iconeLigado: string
+  iconeDesligado: string
+  movimento: number
+  /** Categorias de ataque natural (Presas, Garras, Mordida, Pancada). */
+  ataques: string[]
+  manobras: string[]
+  /** 'Vigor' | 'Evasão' — null nas Formas Menores. */
+  resistencia: string | null
+  /** Ações de perícia em que a forma se especializa. */
+  pericias: string[]
+  habilidades: string[]
+  beneficios: string
+}
+
+type RefDoc = (value: unknown) => VaultDoc | undefined
+
+/** Arma natural por categoria, indexada pela FOR (plugin FERAL_NATURAL_WEAPONS,
+ *  que é a tabela "Ataques Naturais" da nota Forma Feral). */
+const ARMAS_NATURAIS: Record<string, readonly string[]> = {
+  presas: ['Presas', 'Presas Letais', 'Presas Grandes'],
+  garras: ['Garras', 'Garras Afiadas', 'Garras Grandes'],
+  mordida: ['Mandíbula', 'Mandíbula Afiada', 'Mandíbula Grande'],
+  pancada: ['Chifres', 'Chifres Letais', 'Chifres Grandes'],
+}
+
+export function armaNatural(categoria: string, forca: number): string {
+  const tabela = ARMAS_NATURAIS[categoria.trim().toLowerCase()]
+  if (!tabela) return categoria
+  return tabela[Math.max(0, Math.min(tabela.length - 1, forca))]!
+}
+
+const semColchetes = (s: unknown): string => wikiTarget(str(s)) || str(s).trim()
+const lista = (v: unknown): string[] =>
+  (Array.isArray(v) ? v : v == null ? [] : [v]).map(semColchetes).filter(Boolean)
+
+function formaDoBloco(bloco: Record<string, unknown>): FormaFeral | null {
+  const forma = bloco['forma'] as Record<string, unknown> | undefined
+  if (str(bloco['tipo']) !== 'Forma' || !forma) return null
+  const visual = (bloco['visual'] ?? {}) as Record<string, unknown>
+  return {
+    label: str(bloco['label']),
+    iconeLigado: str(visual['iconeLigado']) || '🐾',
+    iconeDesligado: str(visual['iconeDesligado']) || '🚫',
+    movimento: num(forma['movimento']),
+    ataques: lista(forma['ataques']),
+    // as notas usam `manobras: []` ou `manobra: "[[X]]"`
+    manobras: lista(forma['manobras'] ?? forma['manobra']),
+    resistencia: semColchetes(forma['resistencia']) || null,
+    pericias: lista(forma['pericias']),
+    habilidades: lista(forma['habilidades']),
+    beneficios: str(forma['beneficios']),
+  }
+}
+
+/** Formas que o herói conhece (as escolhidas entre as ações). */
+export function formasDoHeroi(fm: Record<string, unknown>, refDoc: RefDoc): FormaFeral[] {
+  const out = new Map<string, FormaFeral>()
+  for (const acao of listaEntries(fmPath(fm, 'Acoes', 'Lista'))) {
+    const blocos = fmOf(refDoc(`[[${acao.target}]]`))['Efeitos_Interativos']
+    if (!Array.isArray(blocos)) continue
+    for (const bloco of blocos as Record<string, unknown>[]) {
+      const forma = formaDoBloco(bloco)
+      if (forma) out.set(forma.label, forma)
+    }
+  }
+  return [...out.values()]
+}
+
+export function formaAtiva(fm: Record<string, unknown>, refDoc: RefDoc): FormaFeral | null {
+  const efeitos = (fmPath(fm, 'Interativa', 'Efeitos_Ativos') ?? {}) as Record<string, unknown>
+  return formasDoHeroi(fm, refDoc).find((f) => isEfeitoOn(efeitos[f.label])) ?? null
+}
+
+/** Os dados de arma natural que a forma usa com a FOR do herói. */
+export function armasDaForma(fm: Record<string, unknown>, forma: FormaFeral): string[] {
+  const forca = heroAtributos(fm).values['FOR'] ?? 0
+  return forma.ataques.map((c) => armaNatural(c, forca))
+}
+
+/** A ficha "na forma": só os ataques naturais (as armas empunhadas fundem com
+ *  o corpo) e as manobras; INT no lugar de FOR/AGI quando for maior. */
+export function fmNaForma(
+  fm: Record<string, unknown>,
+  forma: FormaFeral,
+  refDoc: RefDoc,
+): Record<string, unknown> {
+  const { values: at } = heroAtributos(fm)
+  const melhor = (base: string): string => ((at['INT'] ?? 0) > (at[base] ?? 0) ? 'INT' : base)
+  const linhas = ((fmPath(fm, 'Ataques', 'Lista') ?? []) as Record<string, unknown>[]).filter(
+    (r) => str(r['Nome']) === 'Manobras',
+  )
+  const naturais = armasDaForma(fm, forma).map((nome) => {
+    const props = docField(refDoc(`[[${nome}]]`), 'propriedades')
+    const precisa = (Array.isArray(props) ? props.map(str).join(' ') : str(props)).includes('Precisa')
+    const base = precisa && (at['AGI'] ?? 0) > (at['FOR'] ?? 0) ? 'AGI' : 'FOR'
+    return {
+      Nome: `[[${nome}]]`,
+      Fonte: 'Forma',
+      Atributo: melhor(base),
+      Categoria: null,
+      Bonus_Item: 0,
+      Propriedade: null,
+      Bonus_Especial: 0,
+    }
+  })
+  const ataques = (fm['Ataques'] ?? {}) as Record<string, unknown>
+  const inventario = (fm['Inventario'] ?? {}) as Record<string, unknown>
+  const armas = (inventario['Armas'] ?? {}) as Record<string, unknown>
+  return {
+    ...fm,
+    Ataques: { ...ataques, Lista: [...linhas.map((r) => ({ ...r, Atributo: melhor('FOR') })), ...naturais] },
+    Inventario: { ...inventario, Armas: { ...armas, Lista: [] } },
+  }
+}

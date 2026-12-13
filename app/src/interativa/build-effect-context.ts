@@ -22,7 +22,8 @@ export function buildEffectContext(
   // Forma (Druida) ativa — primeiro descritor tipo=Forma ligado vence.
   let formaAtiva: string | null = null
   for (const d of descriptors) {
-    if (d.tipo !== 'Forma') continue
+    // o efeito-pai oculto ('Forma Feral') não é uma forma assumida
+    if (d.tipo !== 'Forma' || d.parameters['OcultarInterativa'] === 'sim') continue
     if (isEfeitoOn(efeitosAtivos[effectStateKey(d)])) {
       formaAtiva = d.label
       break
