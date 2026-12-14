@@ -24,6 +24,7 @@ import {
   dependeDeForma,
   ehAspecto,
   elementosDoCirculo,
+  repartirEmDosAspectos,
   fmNaForma,
   formasDoHeroi,
   periciaNaForma,
@@ -1986,6 +1987,8 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
     }
     model.setVolatile('Interativa.Efeitos_Ativos', nextEfeitos)
   }
+  const emMaxima = num(fmPath(fm, 'Magias', 'EM'))
+  const emAspectos = repartirEmDosAspectos(aspectos, efeitos, seletores, emMaxima)
   const setSeletor = (chave: string, valor: unknown) =>
     model.setVolatile('Interativa.Seletores', { ...seletores, [chave]: valor })
 
@@ -2082,13 +2085,20 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
               <AspectoChip
                 key={d.label}
                 desc={d}
-                on={isEfeitoOn(efeitos[d.label])}
+                on={emAspectos.porAspecto.has(d.label) || (!d.numericSelector && isEfeitoOn(efeitos[d.label]))}
+                investido={emAspectos.porAspecto.get(d.label)}
+                emLivre={emMaxima - emAspectos.usado + (emAspectos.porAspecto.get(d.label) ?? 0)}
                 seletores={seletores}
                 onToggle={() => toggleAspecto(d)}
                 onSel={setSeletor}
               />
             ))
           : null}
+        {forma && aspectos.length ? (
+          <span style={{ alignSelf: 'center', fontSize: 12, color: 'var(--muted)', fontFamily: 'var(--mono)' }}>
+            EM nos aspectos: {emAspectos.usado} de {emMaxima}
+          </span>
+        ) : null}
         {acaoLocalChips.map((c) => {
           const on = isEfeitoOn(efeitos[c.key]) || isCondicaoOn(interState.condicoes[c.key]) ? 1 : 0
           return (

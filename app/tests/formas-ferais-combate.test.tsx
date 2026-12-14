@@ -188,23 +188,47 @@ const ado = (arma: string) => Number(/AdO (?:(\d+)d)?/.exec(linha(arma))![1] ?? 
 
 describe('Formas Ferais: aspectos e o que depende da forma', () => {
   it('aspectos só aparecem em forma, valem com a EM escolhida e caem ao dissipar', async () => {
-    renderCombate(druida(comTecnicas('Aspecto Colossal', 'Aspecto Ágil')))
+    renderCombate(druida(comTecnicas('Aspecto Colossal', 'Aspecto Ágil'))) // EM máxima 2
     await botao('Forma Brutal')
     expect(screen.queryByRole('button', { name: /Aspecto/ })).toBeNull()
     await ligar('Forma Brutal')
     await waitFor(() => expect(linha('Mandíbula Afiada')).toMatch(/d6\+3/))
     await ligar('Aspecto Colossal') // EM 2: +1 passo de dado e +1 de dano
     await waitFor(() => expect(linha('Mandíbula Afiada')).toMatch(/d8\+4/))
+    // as 2 EM foram pro Colossal: não sobra pra outro aspecto nem pra subir este
+    expect((await botao('Aspecto Ágil')).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByTitle('Aumentar EM Investido (Aspecto Colossal)').hasAttribute('disabled')).toBe(true)
+    expect(document.body.textContent).toContain('EM nos aspectos: 2 de 2')
+    await ligar('Aspecto Colossal')
     const mov = valor('MOVIMENTO')
     await ligar('Aspecto Ágil') // EM 1: +1q
     await waitFor(() => expect(valor('MOVIMENTO')).toBe(mov + 1))
     fireEvent.click(screen.getByTitle('Aumentar EM Investido (Aspecto Ágil)'))
     await waitFor(() => expect(valor('MOVIMENTO')).toBe(mov + 2))
+    expect(screen.getByTitle('Aumentar EM Investido (Aspecto Ágil)').hasAttribute('disabled')).toBe(true)
+    expect((await botao('Aspecto Colossal')).hasAttribute('disabled')).toBe(true)
     await ligar('Forma Brutal') // dissipa a forma e os aspectos
     await waitFor(() => expect(ataques()).toEqual(['Adaga']))
     await ligar('Forma Brutal')
     await waitFor(() => expect(linha('Mandíbula Afiada')).toMatch(/d6\+3/))
-    expect((await botao('Aspecto Colossal')).getAttribute('aria-pressed')).toBe('false')
+    expect((await botao('Aspecto Ágil')).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('EM salva acima do máximo não vale: o efeito fica no limite', async () => {
+    renderCombate(
+      druida((fm) => {
+        comTecnicas('Aspecto Ágil')(fm)
+        fm.Interativa = {
+          ...fm.Interativa,
+          Efeitos_Ativos: { 'Forma Brutal': { on: true }, 'Aspecto Ágil': { on: true } },
+          Seletores: { 'Aspecto Ágil::EM Investido': 4 }, // daria +3q; com 2 EM são +2q
+        }
+      }),
+    )
+    await botao('Forma Brutal')
+    await waitFor(() => expect(ataques()).toContain('Mandíbula Afiada'))
+    await waitFor(() => expect(valor('MOVIMENTO')).toBe(8)) // 4 da forma + AGI 2 + 2
+    expect(document.body.textContent).toContain('EM nos aspectos: 2 de 2')
   })
 
   it('Oportunidade Feral não tem botão: vale sozinha em forma', async () => {

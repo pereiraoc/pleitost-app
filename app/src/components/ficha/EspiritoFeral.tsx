@@ -13,7 +13,7 @@ import {
   formasDoEspirito,
   type EspiritoCalculado,
 } from '../../interativa/espirito-feral'
-import { elementosDoCirculo, profDruidica, type FormaFeral } from '../../interativa/forma-feral'
+import { elementosDoCirculo, profDruidica, repartirEmDosAspectos, type FormaFeral } from '../../interativa/forma-feral'
 import { genId, invocStatEmoji, invocacoesAtivas } from '../../interativa/invocacao'
 import { applyTarget } from '../../interativa/apply'
 import { isEfeitoOn } from '../../interativa/state'
@@ -206,6 +206,8 @@ export function EspiritoFeralPanel({ doc, inter }: { doc: VaultDoc; inter: Inter
   }
 
   const aspectos = [...new Map((calc?.aspectos ?? []).map((d) => [d.label, d])).values()]
+  const emMaxima = num(fmPath(fm, 'Magias', 'EM'))
+  const emAspectos = repartirEmDosAspectos(aspectos, efeitos, seletores, emMaxima)
   const toggleAspecto = (d: EffectDescriptor) => {
     const next = { ...efeitos }
     if (isEfeitoOn(next[d.label])) delete next[d.label]
@@ -261,13 +263,20 @@ export function EspiritoFeralPanel({ doc, inter }: { doc: VaultDoc; inter: Inter
                 <AspectoChip
                   key={d.label}
                   desc={d}
-                  on={isEfeitoOn(efeitos[d.label])}
+                  on={emAspectos.porAspecto.has(d.label) || (!d.numericSelector && isEfeitoOn(efeitos[d.label]))}
+                  investido={emAspectos.porAspecto.get(d.label)}
+                  emLivre={emMaxima - emAspectos.usado + (emAspectos.porAspecto.get(d.label) ?? 0)}
                   seletores={seletores}
                   onToggle={() => toggleAspecto(d)}
                   onSel={(chave, valor) => model.setVolatile('Interativa.Seletores', { ...seletores, [chave]: valor })}
                 />
               ))}
             </div>
+          ) : null}
+          {aspectos.length ? (
+            <span style={{ fontSize: 12, color: 'var(--muted)', fontFamily: 'var(--mono)' }}>
+              EM nos aspectos: {emAspectos.usado} de {emMaxima}
+            </span>
           ) : null}
           <CartaoDoEspirito calc={calc} forma={forma} fm={fm} />
         </div>

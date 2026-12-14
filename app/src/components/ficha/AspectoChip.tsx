@@ -1,17 +1,23 @@
 import type { CSSProperties } from 'react'
 import { reskinName, reskinText } from '../../data/reskin'
 import type { EffectDescriptor } from '../../interativa/descriptor'
-import { num, str } from './hero-model'
+import { str } from './hero-model'
 
 /** Aspecto da Forma Feral: liga/desliga, EM investida e (no Elemental) o
  *  elemento. */
 export function AspectoChip({
   desc,
   on,
+  investido,
+  emLivre,
   seletores,
   onToggle,
   onSel,
 }: {
+  /** EM que este aspecto está usando (só ligado). */
+  investido: number | undefined
+  /** EM máxima que sobra depois dos OUTROS aspectos ligados. */
+  emLivre: number
   desc: EffectDescriptor
   on: boolean
   seletores: Record<string, unknown>
@@ -20,7 +26,9 @@ export function AspectoChip({
 }) {
   const em = desc.numericSelector
   const chaveEm = em ? `${desc.label}::${em.label}` : ''
-  const atual = em ? num(seletores[chaveEm] ?? em.min) : 0
+  const atual = em ? (investido ?? em.min) : 0
+  const teto = em ? Math.min(em.max, emLivre) : 0
+  const semEm = !!em && !on && emLivre < em.min
   const passo: CSSProperties = {
     width: 20,
     height: 20,
@@ -47,7 +55,9 @@ export function AspectoChip({
       <button
         onClick={onToggle}
         aria-pressed={on}
-        style={{ background: 'transparent', border: 'none', color: 'var(--text)', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+        disabled={semEm}
+        title={semEm ? `Pede ${em!.min} EM; sobram ${Math.max(0, emLivre)}` : undefined}
+        style={{ background: 'transparent', border: 'none', color: 'var(--text)', fontWeight: 600, cursor: semEm ? 'not-allowed' : 'pointer', opacity: semEm ? 0.45 : 1, padding: 0 }}
       >
         {on ? desc.parameters['IconeLigado'] || '✅' : desc.parameters['IconeDesligado'] || '🚫'} {reskinName(desc.label)}
       </button>
@@ -64,9 +74,9 @@ export function AspectoChip({
           <span style={{ fontFamily: 'var(--mono)', fontWeight: 700 }}>{atual} EM</span>
           <button
             title={`Aumentar ${em.label} (${desc.label})`}
-            disabled={atual >= em.max}
-            onClick={() => onSel(chaveEm, Math.min(em.max, atual + em.step))}
-            style={{ ...passo, opacity: atual >= em.max ? 0.4 : 1 }}
+            disabled={atual >= teto}
+            onClick={() => onSel(chaveEm, Math.min(teto, atual + em.step))}
+            style={{ ...passo, opacity: atual >= teto ? 0.4 : 1 }}
           >
             +
           </button>

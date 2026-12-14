@@ -32,7 +32,7 @@ import { buildCatalog, buildConditionContext, type ConditionCatalog } from './bu
 import { parseConditionRules, type ParsedConditionEntry } from './parse-condition-rule'
 import { blocoParaDescritor, blocoTier, BUILTIN_EFEITOS_BLOCOS, type EffectDescriptor } from './descriptor'
 import { buildEffectContext } from './build-effect-context'
-import { dependeDeForma, ehAspecto, FORMA_FERAL } from './forma-feral'
+import { dependeDeForma, ehAspecto, FORMA_FERAL, repartirEmDosAspectos } from './forma-feral'
 import { penalidadeDeForca } from './forca-arma'
 import { addAttackBySource, addDamageFixed } from './condition-context'
 import {
@@ -397,6 +397,23 @@ export function computeInterativaCtx(sources: DescriptorSources): InterativaComp
       if (sources.emForma) ativos[d.label] = { on: true }
       else delete ativos[d.label]
     } else if (ehAspecto(d) && !sources.emForma) delete ativos[d.label]
+  }
+  // aspectos só valem com a EM que o nível comporta, mesmo que a ficha salva
+  // peça mais
+  if (sources.emForma) {
+    const aspectos = descriptors.filter((d) => ehAspecto(d) && d.numericSelector)
+    const { porAspecto } = repartirEmDosAspectos(
+      aspectos,
+      ativos,
+      model.interativa.seletores ?? {},
+      num(fmPath(sources.fm, 'Magias', 'EM')),
+    )
+    const sel = (model.interativa.seletores ??= {})
+    for (const d of aspectos) {
+      const vale = porAspecto.get(d.label)
+      if (vale === undefined) delete ativos[d.label]
+      else sel[`${d.label}::${d.numericSelector!.label}`] = vale
+    }
   }
   const catalog = conditionCatalogFromDocs(sources.condicaoDocs)
   const armaPropsLookup = armaPropsLookupFromFm(sources.fm, sources.refDoc)

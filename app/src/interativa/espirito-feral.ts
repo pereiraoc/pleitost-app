@@ -124,6 +124,7 @@ export function calcularEspirito({
     Nível: fm['Nível'],
     Atributos: { INT: int(fm), FOR: FOR_ESPIRITO, AGI: AGI_ESPIRITO, PRE: num(fmPath(fm, 'Atributos', 'PRE')) },
     Habilidades: { Lista: [] },
+    Magias: { EM: num(fmPath(fm, 'Magias', 'EM')) },
     Tecnicas: fm['Tecnicas'],
     // a forma do espírito conta como ligada: é dela que os Aspectos dependem
     Acoes: { Lista: [{ [`[[${forma.label}]]`]: 'Forma' }] },

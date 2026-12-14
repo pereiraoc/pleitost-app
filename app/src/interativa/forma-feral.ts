@@ -216,3 +216,26 @@ export function elementosDoCirculo(fm: Record<string, unknown>): string[] {
   }
   return []
 }
+
+/** A EM investida em Aspectos é repartida entre eles (nota Aspecto Feral): a
+ *  soma não passa da EM máxima do nível. Devolve quanto vale cada aspecto
+ *  ligado; quem não couber (nem com o mínimo dele) fica de fora. */
+export function repartirEmDosAspectos(
+  aspectos: readonly { label: string; numericSelector?: { label: string; min: number; max: number } }[],
+  efeitos: Record<string, unknown>,
+  seletores: Record<string, unknown>,
+  emMax: number,
+): { porAspecto: Map<string, number>; usado: number } {
+  const porAspecto = new Map<string, number>()
+  let usado = 0
+  for (const a of aspectos) {
+    const em = a.numericSelector
+    if (!em || porAspecto.has(a.label) || !isEfeitoOn(efeitos[a.label])) continue
+    const pedido = num(seletores[`${a.label}::${em.label}`] ?? em.min)
+    const vale = Math.min(Math.max(pedido, em.min), em.max, emMax - usado)
+    if (vale < em.min) continue
+    porAspecto.set(a.label, vale)
+    usado += vale
+  }
+  return { porAspecto, usado }
+}
