@@ -108,6 +108,25 @@ describe('Formas Ferais: ataques naturais', () => {
     expect(screen.getByText('Manobras', { exact: false }).textContent).toContain('+5')
   })
 
+  it.each(['Tradição Druídica (Xamã)', 'Espírito Feral Menor'])(
+    'quem só invoca espírito (%s) não se transforma',
+    async (habilidade) => {
+      renderCombate(
+        druida((fm) => {
+          // o espírito secundário é de quem NÃO é Druida
+          if (habilidade === 'Espírito Feral Menor') {
+            fm.Classe = '[[Guerreiro]]'
+            fm.Habilidades.Lista = []
+          }
+          fm.Habilidades.Lista.push({ [`[[${habilidade}]]`]: 'Manual' })
+        }),
+      )
+      await screen.findByRole('button', { name: /Vantagem de Combate/ }, { timeout: 8000 })
+      await waitFor(() => expect(ataques()).toEqual(['Adaga']))
+      expect(screen.queryByRole('button', { name: /Forma/ })).toBeNull()
+    },
+  )
+
   it('quem não tem forma escolhida não vê botão', async () => {
     renderCombate(druida((fm) => (fm.Acoes = { Lista: [] })))
     await screen.findByRole('button', { name: /Vantagem de Combate/ }, { timeout: 8000 })

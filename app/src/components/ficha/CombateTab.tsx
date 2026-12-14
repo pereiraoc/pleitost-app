@@ -1788,16 +1788,8 @@ function AtaquesPanel({ doc, refs, inter }: { doc: VaultDoc; refs: HeroRefs; int
   // max(FOR, AGI) (empate em FOR), igual às armas do inventário.
   // na Forma Feral não se empunha nada, nem os ataques de artefato
   const customAtaques = forma ? [] : collectCustomAtaques(inter.descriptors, attrs['FOR'] ?? 0, attrs['AGI'] ?? 0)
-  // bônus de item das regras de "ataques desarmados" (Pulseira da Potência): o
-  // merge não os distribui por linha, e os ataques da forma são desarmados
-  const empunhadas = forma
-    ? armasFm.map((a) => ({
-        ...a,
-        Bonus_Item: Math.max(num(a['Bonus_Item']), num(rules?.calculated?.['Ataques.Lista.{Desarmadas}.Bonus_Item'])),
-      }))
-    : armasFm
   const armas: Record<string, unknown>[] = [
-    ...empunhadas,
+    ...armasFm,
     ...naturaisFm,
     ...customAtaques.map((c) => ({
       Nome: c.link,

@@ -73,8 +73,18 @@ function formaDoBloco(bloco: Record<string, unknown>): FormaFeral | null {
   }
 }
 
-/** Formas que o herói conhece (as escolhidas entre as ações). */
+/** O Xamã (e o Espírito Feral Menor) escolhe formas pro ESPÍRITO que invoca —
+ *  o personagem não se transforma. */
+function soInvocaEspirito(fm: Record<string, unknown>): boolean {
+  const nomes = listaEntries(fmPath(fm, 'Habilidades', 'Lista')).map((e) => e.target.split('/').pop()!)
+  const xama = nomes.some((n) => n === 'Tradição Druídica (Xamã)' || n === 'Espírito Feral Menor')
+  const muda = nomes.some((n) => n === 'Tradição Druídica (Guardião)' || n === 'Forma Feral Menor')
+  return xama && !muda
+}
+
+/** Formas que o herói assume (as escolhidas entre as ações). */
 export function formasDoHeroi(fm: Record<string, unknown>, refDoc: RefDoc): FormaFeral[] {
+  if (soInvocaEspirito(fm)) return []
   const out = new Map<string, FormaFeral>()
   for (const acao of listaEntries(fmPath(fm, 'Acoes', 'Lista'))) {
     const blocos = fmOf(refDoc(`[[${acao.target}]]`))['Efeitos_Interativos']

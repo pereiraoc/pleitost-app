@@ -84,6 +84,7 @@ export interface RulesModel {
   habilidades: { lista: FontedLink[]; especiais: string[] }
   tecnicas: { lista: FontedLink[] }
   acoes: FontedLink[]
+  ataques?: string[]
   magias: {
     listas: { aprendidas: FontedLink[]; naoAprendidas: FontedLink[]; tesouros: FontedLink[] }
     secundaria: { listas: { aprendidas: FontedLink[]; naoAprendidas: FontedLink[] } }
@@ -267,6 +268,8 @@ export function rulesModelFromFm(fm: Record<string, unknown>): RulesModel {
     },
     tecnicas: { lista: parseFontedLinkList(fmPath(fm, 'Tecnicas', 'Lista')) },
     acoes: parseFontedLinkList(fmPath(fm, 'Acoes', 'Lista')),
+    // nomes dos ataques fora do inventário (naturais, Arte Marcial…)
+    ataques: arrObj(fmPath(fm, 'Ataques', 'Lista')).map((a) => str(a['Nome'])),
     magias: {
       listas: { aprendidas, naoAprendidas: [], tesouros: [] },
       secundaria: { listas: { aprendidas: secundariaAprendidas, naoAprendidas: [] } },

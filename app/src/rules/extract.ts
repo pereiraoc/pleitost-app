@@ -11,6 +11,7 @@
 //     mergeCalculatedIntoModel: só os paths que conditions/inferência leem.
 //   - Sem transientPicks: no app o pick persiste direto como ESTADO do FM
 //     (overlay), a mesma consolidação que o save do plugin faz.
+import { armasDesarmadas } from './desarmados'
 import type { VaultDoc } from '../data/types'
 import { linkLabel } from '../markdown/dataview-value'
 import { rankGroupLabel, slugify } from '../components/ficha/registry'
@@ -461,6 +462,8 @@ export interface HeroRulesResult {
   /** #490: picks órfãos derrubados pela cascata (basenames) — a projeção
    *  remove essas linhas do derivedFm (o FM salvo não é reescrito). */
   orphanPicks?: Set<string>
+  /** Ataques que não ocupam mão — alvo das regras `{Desarmadas}`. */
+  desarmadas?: Set<string>
 }
 
 /** CA satélite do tutor (#201) — espelho de extract/sync-ca-tutor-nivel.ts +
@@ -747,7 +750,19 @@ async function extractHeroRulesOnce(
     deltas['Nível'] = tutorNivel
   }
 
+  const concedidos = deltas['Ataques.Lista']
+  const desarmadas = await armasDesarmadas(
+    deltas,
+    [
+      ...model.inventario.armas.lista.map((a) => a.nome),
+      ...(model.ataques ?? []),
+      ...(Array.isArray(concedidos) ? concedidos : []),
+    ],
+    resolver,
+  )
+
   return {
+    desarmadas,
     calculated: deltas,
     choices: [...resolvedChoices.values()],
     visitedDocs,
