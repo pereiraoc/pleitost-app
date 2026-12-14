@@ -28,6 +28,8 @@ export interface InvocacaoInstance {
   vitalidade: number
   /** Overlay verde — dano consome primeiro. */
   moralTemporaria: number
+  /** Espírito Feral: a forma com que foi invocado. */
+  forma?: string
 }
 
 export type InvocacoesAtivasMap = Record<string, InvocacaoInstance[]>
@@ -48,6 +50,7 @@ export function invocacoesAtivas(fm: Record<string, unknown>): InvocacoesAtivasM
         potencia: num(o['potencia']),
         vitalidade: num(o['vitalidade']),
         moralTemporaria: num(o['moralTemporaria']),
+        ...(str(o['forma']) ? { forma: str(o['forma']) } : {}),
       })
     }
     if (insts.length > 0) out[label] = insts

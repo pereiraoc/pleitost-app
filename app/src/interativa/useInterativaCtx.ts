@@ -22,6 +22,7 @@ import {
 import type { EffectDescriptor } from './descriptor'
 import { useSharedAllyDescriptors } from './aliados'
 import { armasDaForma, fmNaForma, formaAtiva, type FormaFeral } from './forma-feral'
+import { armasDoEspirito, formaCheia, formasDoEspirito } from './espirito-feral'
 import { composeStateKey } from './state'
 import { tesourosComImplementos } from '../data/implementos'
 
@@ -75,12 +76,14 @@ export function useInterativaCtx(doc: VaultDoc, refs: HeroRefs): InterativaCtxSt
   // os docs delas não estão nos refs do herói (não são do FM salvo).
   const forma = useMemo(() => formaAtiva(fm, refs.refDoc), [fm, refs])
   const naturalIds = useMemo(() => {
-    if (!forma) return []
-    return armasDaForma(fm, forma).flatMap((nome) => {
+    // Xamã: armas naturais de cada forma do espírito (e a forma cheia das
+    // Menores, de onde sai a resistência).
+    const doEspirito = formasDoEspirito(fm, refs.refDoc).flatMap((f) => [...armasDoEspirito(f), formaCheia(f.label)])
+    return [...(forma ? armasDaForma(fm, forma) : []), ...doEspirito].flatMap((nome) => {
       const res = catalog.resolve(nome)
       return res.kind === 'doc' ? [res.id] : []
     })
-  }, [fm, forma, catalog])
+  }, [fm, forma, catalog, refs])
   const naturalDocs = useDocs(naturalIds)
 
   // 2ª fase de carga: propriedades INTRÍNSECAS das armas equipadas (inline

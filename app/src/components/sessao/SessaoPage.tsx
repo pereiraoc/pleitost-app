@@ -10,6 +10,8 @@
 // estado) e PRÓXIMO/ANTERIOR só com combate ativo; o jogador só vê o bloco
 // durante combate ativo, e aí a lista da mesa some (todo mundo está na lista
 // do combate), como no plugin (gm-view.ts:85-91, player-view.ts:56-77/128-134).
+import { EspiritoNoRoster } from '../ficha/EspiritoFeral'
+import { ESPIRITO } from '../../interativa/espirito-feral'
 import { Fragment, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCatalog } from '../../data/CatalogContext'
@@ -1010,16 +1012,22 @@ function CombatenteInvocacoes({ char }: { char: SessionCharacter }) {
   const doc = useMemo(() => synthDocFromCharacter(char), [char])
   const refs = useHeroRefs(doc)
   const inter = useInterativaCtx(doc, refs)
-  const resolvidas = useMemo(() => {
-    const ativas = invocacoesAtivas({ Interativa: { Invocacoes_Ativas: char.state.invocacoesAtivas } })
-    return resolveActiveInvocacoes(inter.descriptors, doc.frontmatter, ativas)
-  }, [inter.descriptors, doc, char.state.invocacoesAtivas])
-  if (resolvidas.length === 0) return null
+  const ativas = useMemo(
+    () => invocacoesAtivas({ Interativa: { Invocacoes_Ativas: char.state.invocacoesAtivas } }),
+    [char.state.invocacoesAtivas],
+  )
+  const resolvidas = useMemo(
+    () => resolveActiveInvocacoes(inter.descriptors, doc.frontmatter, ativas),
+    [inter.descriptors, doc, ativas],
+  )
+  const espirito = ativas[ESPIRITO]?.[0]?.forma
+  if (resolvidas.length === 0 && !espirito) return null
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginLeft: 22 }}>
       {resolvidas.map((a) => (
         <InvocacaoRosterCard key={a.inst.id} inv={a} />
       ))}
+      {espirito ? <EspiritoNoRoster doc={doc} forma={espirito} inter={inter} /> : null}
     </div>
   )
 }
