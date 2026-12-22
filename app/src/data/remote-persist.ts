@@ -20,6 +20,7 @@ import {
   type CollectionMerger,
 } from './collection-merge'
 import { pushLog } from './debug-log'
+import { registrar } from './registro-sessao'
 
 const ENDPOINT = appStateUrl()
 /** Chaves do app que devem persistir (grupo, ficha, personagens, mapa, ajustes). */
@@ -229,9 +230,11 @@ async function pullAndBootstrap(
       `hidratou=${added.length} subiu=${Object.keys(patch).length} chaves`,
       { added, subiu: Object.keys(patch) },
     )
+    registrar('conta.sync')
   } catch (e) {
     /* offline/sem tabela: segue local; tenta de novo no próximo login */
     pushLog('account-sync', `FALHOU: ${e instanceof Error ? e.message : String(e)}`)
+    registrar('conta.sync.falha', { erro: e })
   }
   onHydrated(added)
 }

@@ -88,6 +88,7 @@ import { getLocalDoc, localEntriesOfKind, localStoreVersion, useLocalStoreVersio
 import { activeWorld } from '../../data/world'
 import { applyFmEdits, getHeroEdits, onHeroWrite, writeHeroEdit } from '../../data/hero-store'
 import { pushLog } from '../../data/debug-log'
+import { definirContexto, iniciarRegistro, registrar } from '../../data/registro-sessao'
 import { useDetail } from '../../data/detail-context'
 import { StatsLinha } from './StatsLinha'
 import { Lightbox } from '../Lightbox'
@@ -171,6 +172,12 @@ export function LiveSessionBridge() {
   // AQUI, não na SalaRemota — a SessaoPage desmonta quando o usuário vai pra
   // DETALHES (justamente pra abrir o resumo de um colega!), e as edições feitas
   // com outra aba visível não publicavam nada até ele voltar pra aba sessão.
+  // E17 (p6-170): registro leve sempre ligado — quem e qual mesa entram em cada linha
+  useEffect(() => {
+    iniciarRegistro()
+    definirContexto({ quem: user?.id ?? null, sessao: remoteId ?? null })
+    if (user && remoteId) registrar('sessao.abrir')
+  }, [user, remoteId])
   const meuChar = user
     ? (live?.characters.find((c) => c.memberId === user.id && c.kind === 'heroi') ?? null)
     : null
@@ -242,6 +249,7 @@ export function LiveSessionBridge() {
     if (!remoteId || !repo || !user) return
     let alive = true
     const refetch = async () => {
+      const inicio = performance.now()
       try {
         const [characters, members, sess, encounters] = await Promise.all([
           repo.findCharactersBySession(remoteId),
@@ -249,6 +257,7 @@ export function LiveSessionBridge() {
           repo.findSessionById(remoteId),
           repo.listEncountersBySession(remoteId),
         ])
+        registrar('sync.refetch', { atrasoMs: performance.now() - inicio })
         if (alive) {
           pushLog(
             'sync',
@@ -266,6 +275,7 @@ export function LiveSessionBridge() {
       } catch (e) {
         // servidor fora — mantém o último snapshot
         pushLog('sync', `refetch FALHOU: ${e instanceof Error ? e.message : String(e)}`)
+        registrar('sync.refetch.falha', { erro: e, atrasoMs: performance.now() - inicio })
       }
     }
     void refetch()
@@ -427,6 +437,7 @@ function usePublicacao(
     const doc = localDocComEdits(hId)
     if (!doc) {
       pushLog('publish', `pushState ABORTADO: doc local ausente (${hId})`)
+      registrar('publish.abortado')
       return
     }
     // rev do servidor no momento em que este push nasce: se um rev ESTRANGEIRO
@@ -452,6 +463,7 @@ function usePublicacao(
       const revAgora = meuCharRef.current?.state.recursosRestantes?.rev
       if (stateMudou && revAgora && revAgora !== revBase && !meusRevs.current.has(revAgora)) {
         pushLog('publish', `pushState state DESCARTADO: a mesa escreveu no meio (rev ${revAgora}) — backflow assume`)
+        registrar('publish.descartado')
         stateMudou = false
         // a base passa a ser o que o servidor tem agora
         const doServidor = fingerprintsDoServidor(meuCharRef.current)
@@ -460,9 +472,11 @@ function usePublicacao(
       ultimoPublicado.current = fp
       if (!stateMudou && !summaryMudou && !fmBlobMudou) {
         pushLog('publish', `pushState char=${cId} SEM MUDANÇA — pulado`)
+        registrar('publish.sem-mudanca')
         return
       }
       pushLog('publish', `pushState char=${cId} state=${stateMudou} summary=${summaryMudou} fmBlob=${fmBlobMudou}`)
+      registrar(`publish.push.${stateMudou ? 's' : '-'}${summaryMudou ? 'r' : '-'}${fmBlobMudou ? 'f' : '-'}`)
       if (stateMudou) {
         // rev do write (report 5464acaf): marca o state como NOSSO — o backflow
         // ignora o echo e a mesa reconhece que uma escrita pousou.
@@ -495,9 +509,11 @@ function usePublicacao(
       // (fora de Interativa) não disparavam nada e não iam pro servidor.
       if (id !== heroId || origem === 'sync') {
         pushLog('publish', `write IGNORADO id=${id} path=${path} origem=${origem}`)
+        registrar('publish.write-ignorado')
         return
       }
       pushLog('publish', `write→publish path=${path}`)
+      registrar('publish.write')
       pushState(charId, heroId, !path.startsWith('Interativa.'))
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -523,6 +539,7 @@ function usePublicacao(
     if (decideBackflow({ rev: rr.rev, meusRevs: meusRevs.current, aplicados: revsAplicados.current }) !== 'aplicar') return
     revsAplicados.current.add(rr.rev!)
     pushLog('publish', `backflow mesa→local rev=${rr.rev} vit=${rr.vitalidade}`)
+    registrar('publish.backflow')
     // depois do backflow o local ESPELHA o servidor: nada a publicar
     ultimoPublicado.current = fingerprintsDoServidor(meuChar)
     if (isLocalId(heroId)) {
