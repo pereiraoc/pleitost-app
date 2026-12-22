@@ -52,6 +52,8 @@ import { useSelectedCreature } from '../../data/selected-creature-store'
 import { TipProvider, TipHover } from '../ficha/tooltips'
 import { ItemFigura, useItemFigura, ITEM_CARD_CSS, esc, ItemHover, docTier, docImageUrl } from '../item-card'
 import { useAssetIndex, resolveAsset, assetUrl } from '../../data/assets'
+import { emblemasDoLugar } from '../../data/emblemas'
+import { EmblemaImg } from './Emblema'
 import { formatMoeda } from '../../data/moeda'
 import { BotaoMural } from '../sessao/BotaoMural'
 
@@ -1102,6 +1104,8 @@ const LOCATION_TABS: LocTab[] = [
   { id: 'hexploracao', label: 'Hexploração', enabled: locationHasHexMap },
 ]
 
+const EMBLEMA_CABECALHO = 72
+
 export function LocationSheet({
   doc,
   sidebar,
@@ -1199,6 +1203,18 @@ export function LocationSheet({
     tabs[0]?.id ??
     'detalhes'
 
+  const indiceAssets = useAssetIndex()
+  const emblemas = useMemo(
+    () =>
+      emblemasDoLugar(
+        indiceAssets,
+        doc.basename,
+        doc.subtype ?? undefined,
+        rel.crumbs.map((c) => ({ basename: c.basename, subtipo: rel.subtypeOf(c.id) })),
+      ),
+    [indiceAssets, doc.basename, doc.subtype, rel],
+  )
+
   // roda do mouse rola a fila de abas de lado (pedido 2026-08-15)
   const locTabsRef = useRef<HTMLDivElement>(null)
   useWheelScrollX(locTabsRef)
@@ -1207,6 +1223,15 @@ export function LocationSheet({
       {/* Na sidebar/embutido o kicker "Compêndio do Sistema" só polui — some. */}
       {sidebar || embedded ? null : <div className="kicker">{compendioKicker(LOCATION_CATEGORY)}</div>}
       <header className="doc-header">
+        {/* E17 (p6-177): o desenho do lugar e, se ele é de uma nação, a bandeira dela. */}
+        {emblemas.proprio || emblemas.nacao ? (
+          <div data-emblemas-lugar="" style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 8 }}>
+            {emblemas.nacao ? (
+              <EmblemaImg entry={emblemas.nacao.entry} nome={emblemas.nacao.nome} tamanho={EMBLEMA_CABECALHO} cor="var(--text-dim, var(--accent))" />
+            ) : null}
+            {emblemas.proprio ? <EmblemaImg entry={emblemas.proprio} nome={doc.basename} tamanho={EMBLEMA_CABECALHO} /> : null}
+          </div>
+        ) : null}
         <h1>{reskinName(doc.basename)}</h1>
         {/* Feedback do mestre: só o subtype ("Nação"), sem "Localização · " (a
             categoria já vai no kicker). */}

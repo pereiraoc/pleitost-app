@@ -30,6 +30,8 @@ import { leafletZoom, markerVisivel, markerGlyph } from './leaflet-local'
 import { MapControls, fullscreenContainerStyle } from './MapControls'
 import { useMapView, type MapView } from './useMapView'
 import { bairroEmFracao, realceDaArea, type SementeBairro } from './bairros-cor'
+import { emblemaDe } from '../data/emblemas'
+import { EmblemaImg } from '../components/compendium/Emblema'
 import { distanciaAoVizinho, posicionarRotulos, rotuloCabe, type RotuloPosto } from './rotulos'
 import { useIndiceBairros } from './bairros-imagem'
 
@@ -544,6 +546,9 @@ function Pino({
   escala: number
   comNome: boolean
 }) {
+  // E17 (p6-177): lugar com desenho próprio mostra ele junto do nome — só
+  // quando o nome já cabe (a mesma régua do rótulo).
+  const emblema = emblemaDe(useAssetIndex(), marcador.nome)
   return (
     <span
       data-marker={marcador.nome}
@@ -583,6 +588,9 @@ function Pino({
       {comNome ? (
         <span
           style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 2,
             fontFamily: 'var(--mono)',
             fontSize: 7.5,
             fontWeight: 700,
@@ -592,6 +600,7 @@ function Pino({
             whiteSpace: 'nowrap',
           }}
         >
+          {emblema ? <EmblemaImg entry={emblema} nome={marcador.nome} tamanho={9} cor="#fff" /> : null}
           {reskinName(marcador.nome)}
         </span>
       ) : null}
