@@ -33,6 +33,18 @@ describe('migrarRenomesDaVault', () => {
     expect(s).toContain('"Maestria":"[[Renomado Negociador]]"')
     expect(s).toContain('"alvo":"[[Compreender Idioma]]"')
   })
+  it('Essências Mestre renomeadas (2026-12-22): o slot gasto e a magia assada acompanham', () => {
+    const fm = {
+      Habilidades: { Lista: [{ '[[Essência do Sol]]': 'Slot.M' }, { '[[Essência do Metal]]': 'Slot.M' }] },
+      Magias: { Lista: [{ Nome: 'Anima', Lista: [{ '[[Furacão Repulsivo]]': 'Regra.[[Essência do Furacão]]' }] }] },
+      Planejamento: { gastosSlots: [{ nivel: 7, tipo: 'magia', contexto: 'Anima', alvo: '[[Essência do Sol]]' }] },
+    }
+    expect(migrarRenomesDaVault(fm)).toEqual({
+      Habilidades: { Lista: [{ '[[Essência da Ignição]]': 'Slot.M' }, { '[[Essência das Dunas]]': 'Slot.M' }] },
+      Magias: { Lista: [{ Nome: 'Anima', Lista: [{ '[[Turbilhão]]': 'Regra.[[Essência do Furacão]]' }] }] },
+      Planejamento: { gastosSlots: [{ nivel: 7, tipo: 'magia', contexto: 'Anima', alvo: '[[Essência da Ignição]]' }] },
+    })
+  })
   it('idempotente, devolve o MESMO objeto sem o que migrar, e não toca texto livre', () => {
     const limpo = { Nome: 'Pedido Puro de Fé', Bio: 'ele leu Compreender Idiomas', X: [{ '[[Luz]]': 'Slot.B' }] }
     expect(migrarRenomesDaVault(limpo)).toBe(limpo)

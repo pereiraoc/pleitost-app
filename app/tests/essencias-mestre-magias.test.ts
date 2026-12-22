@@ -69,6 +69,23 @@ for (const dirName of ['vault-data', 'vault-data-cyberpunk']) {
       }
     })
 
+    // Desde 2026-12-22 (sfynz 38b30bed) as 12 compostas têm magia. Resumo, corpo e
+    // regra têm que dizer a MESMA: o Furacão chegou renomeado no texto e com a
+    // regra ainda no nome antigo (a ficha não ganharia nada).
+    it('as 12 compostas concedem magia, e o texto da nota cita a mesma da regra', () => {
+      const todas = manifest.docs.filter((d) => /\/Essências Mestre\/Essência /.test(d.id))
+      expect(todas).toHaveLength(12)
+      expect(compostas).toHaveLength(12)
+      for (const d of todas) {
+        const c = compostas.find((x) => x.nome === d.basename)!
+        const corpo = String(m.ler(d.id).body ?? '')
+        for (const magia of c.magias) {
+          expect(corpo, `${c.nome}: corpo`).toMatch(new RegExp(`^\\* mestre — \\[\\[${magia}\\]\\]`, 'm'))
+          expect(JSON.stringify(m.ler(d.id)), `${c.nome}: resumo`).toContain(`mestre [[${magia}]]`)
+        }
+      }
+    })
+
     it('a regra de cada composta aponta pra uma magia que existe no catálogo', () => {
       const magiasDoCatalogo = new Set(
         manifest.docs.filter((d) => d.type === 'Magia').map((d) => d.basename),

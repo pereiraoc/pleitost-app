@@ -32,9 +32,9 @@ export type RenderFormula = (calculado: string, original: string, motivo: string
 const renderPadrao: RenderFormula = (calc, orig) => `${calc} (${orig})`
 
 const POT = 'pot[êe]ncia'
-// multiplicando: [expr] | (expr) | NdM(±c) | ½ | N( unidade)?
+// multiplicando: [expr] | (expr) | NdM(±c) | ½ ou 1/2 | N( unidade)?
 const MULT_RE = new RegExp(
-  String.raw`(\[[^\[\]]+\]|\((?:\d*d\d+|\d+|MOD|\(MOD/2\))(?:[+-](?:\d*d\d+|\d+|MOD|\(MOD/2\)))*\)|\d*d\d+(?:[+-]\d+)?|½|\d+(?:\s+\p{L}+)?)\s*[×x*]\s*(?:\(\s*${POT}\s*\+\s*(\d+)\s*\)|${POT})(?![\p{L}])`,
+  String.raw`(\[[^\[\]]+\]|\((?:\d*d\d+|\d+|MOD|\(MOD/2\))(?:[+-](?:\d*d\d+|\d+|MOD|\(MOD/2\)))*\)|\d*d\d+(?:[+-]\d+)?|½|1/2|\d+(?:\s+\p{L}+)?)\s*[×x*]\s*(?:\(\s*${POT}\s*\+\s*(\d+)\s*\)|${POT})(?![\p{L}])`,
   'giu',
 )
 const MAIOR_RE = new RegExp(String.raw`${POT}\s+m[áa]gica\s+(\d+)\s+maior`, 'giu')
@@ -136,7 +136,7 @@ export function interpolarFormulas(
         if (!av) return todo
         usaMod = av.usaMod
         calc = escrever(av, k)
-      } else if (mult === '½') {
+      } else if (mult === '½' || mult === '1/2') {
         calc = `${Math.floor(k / 2)}`
       } else if (/d/i.test(mult)) {
         const av = avaliar(mult, ctx.mod)

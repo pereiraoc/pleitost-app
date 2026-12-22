@@ -210,8 +210,12 @@ describe.skipIf(!temDataset)('equipamento do bestiário', () => {
   // Lote de 2026-12 (sfynz 8bc0ad32/27d0ba33): a Bateria da Torre (única T3 de
   // Vento) levou Nevasca e Furacão Repulsivo; as duas vagas Mestre dela estão
   // cheias, então o Estrondo Sônico espera outra Artilharia T3.
+  // Lote de 2026-12-22 (sfynz 38b30bed): o Canhão Orion (única T3 de Fogo) ficou
+  // com Meteoro e Ignição, então a Erupção (Magma) voltou pra fila; Maremoto
+  // (Água) e Miragens Instáveis (Vento) esperam T3 desses Fatores com vaga.
   const MAGIAS_SEM_DONO_PENDENTES = new Set([
     'Fenda Tectônica', 'Revolta da Terra', 'Criogenia', 'Parede Espinhosa', 'Estrondo Sônico',
+    'Erupção', 'Maremoto', 'Miragens Instáveis',
   ])
   it('toda tecnologia do catálogo está com alguma criatura', () => {
     const usadas = new Set(criaturas.flatMap((c) => magiasDe(c.fm)))

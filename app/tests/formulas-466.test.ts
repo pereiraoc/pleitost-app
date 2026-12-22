@@ -19,6 +19,10 @@ describe('×potência', () => {
     expect(t('1d8×potência de dano de raio')).toBe('4d8 (potência × 1d8) de dano de raio')
     expect(t('metade de 1d4×potência')).toBe('metade de 4d4 (potência × 1d4)')
   })
+  it('½ e 1/2 são a mesma metade (1/2×potência nunca vira 2×potência)', () => {
+    expect(t('causa ½×potência de dano de corte')).toBe('causa 2 (potência × ½) de dano de corte')
+    expect(t('causa 1/2×potência de dano de frio')).toBe('causa 2 (potência × 1/2) de dano de frio')
+  })
   it('aceita x/X/* e espaços como multiplicação', () => {
     expect(t('1d6 x potência')).toBe('4d6 (potência × 1d6)')
     expect(t('1d6*potência')).toBe('4d6 (potência × 1d6)')

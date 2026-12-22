@@ -20,6 +20,10 @@ export const RENOMES_NOTAS: Readonly<Record<string, string>> = {
   'Compreender Idiomas': 'Compreender Idioma',
   // maestria de Diplomacia/Negociação (vault 2026-12)
   'Pedido Puro': 'Renomado Negociador',
+  // Essências Mestre compostas e a magia do Furacão (vault 2026-12-22)
+  'Essência do Sol': 'Essência da Ignição',
+  'Essência do Metal': 'Essência das Dunas',
+  'Furacão Repulsivo': 'Turbilhão',
 }
 
 const WIKILINK = /\[\[([^\]|]+)((?:\|[^\]]*)?)\]\]/g
