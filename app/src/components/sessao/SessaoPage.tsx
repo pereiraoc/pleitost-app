@@ -88,7 +88,7 @@ import { getLocalDoc, localEntriesOfKind, localStoreVersion, useLocalStoreVersio
 import { activeWorld } from '../../data/world'
 import { applyFmEdits, getHeroEdits, onHeroWrite, writeHeroEdit } from '../../data/hero-store'
 import { pushLog } from '../../data/debug-log'
-import { definirContexto, iniciarRegistro, registrar } from '../../data/registro-sessao'
+import { AVISO_REGISTRO, definirContexto, iniciarRegistro, registrar } from '../../data/registro-sessao'
 import { iniciarEnvioRegistro } from '../../data/registro-envio'
 import { supabaseClient } from '../../data/session-repo/supabase'
 import { useDetail } from '../../data/detail-context'
@@ -3242,6 +3242,9 @@ function ListaPanel({ sessions }: { sessions: SessionRec[] }) {
         {'// LISTA DE SESSÕES'}
       </div>
       <AuthBox />
+      <div data-aviso-registro="" style={mono({ fontSize: 11, color: 'var(--muted)', lineHeight: 1.5 })}>
+        {AVISO_REGISTRO}
+      </div>
       {sessions.map((s) => (
         <SessaoCard key={s.codigo} s={s} heroNome={heroNome} />
       ))}
@@ -3407,6 +3410,9 @@ export function SessaoPage(): ReactNode {
             />
           ))}
           <span style={{ flex: 1 }} />
+        </div>
+        <div data-aviso-registro="" style={mono({ fontSize: 10.5, color: 'var(--muted)', lineHeight: 1.45, padding: '6px 4px 0' })}>
+          {AVISO_REGISTRO}
         </div>
       </div>
       <PanelTrack index={tabIdx}>

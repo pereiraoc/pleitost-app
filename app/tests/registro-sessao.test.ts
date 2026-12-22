@@ -172,3 +172,13 @@ describe('registro leve da sessão', () => {
     expect((await lerRegistro()).map((l) => l.a)).toEqual(['novo'])
   })
 })
+
+describe('aviso para quem joga', () => {
+  it('diz o que é guardado, por quanto tempo e quem lê', async () => {
+    const { AVISO_REGISTRO } = await import('../src/data/registro-sessao')
+    for (const palavra of ['ação', 'hora', 'versão', 'nunca o que você digita', '90 dias', 'só o mestre']) {
+      expect(AVISO_REGISTRO).toContain(palavra)
+    }
+    expect(AVISO_REGISTRO.length).toBeLessThan(200)
+  })
+})

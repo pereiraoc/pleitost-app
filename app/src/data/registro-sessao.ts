@@ -51,6 +51,11 @@ export interface Armazem {
   descartarAte(ate: number): Promise<void>
 }
 
+/** Frase que quem joga vê na lista de sessões (p6-170/171): o que é guardado,
+ *  por quanto tempo e quem lê. Se o prazo ou quem lê mudar, muda aqui. */
+export const AVISO_REGISTRO =
+  'Registro da mesa: o app guarda a ação feita, a hora, a versão do app e erros do sistema, nunca o que você digita. Fica 90 dias e só o mestre da mesa lê.'
+
 export const INTERVALO_GRAVACAO_MS = 10_000
 export const TETO_BYTES = 2 * 1024 * 1024
 export const ANEL_MEMORIA = 500

@@ -2,7 +2,7 @@
 // `Recursos e Mídia/Imagens/Emblemas/transparent/<Nome do lugar>-bw.png`
 // (branco sobre transparente). Nenhuma nota aponta para ele — o app lê pelo
 // NOME do lugar, sem mexer nas notas. Lugar sem desenho fica como era.
-import { thumbUrl, assetUrl, type AssetIndex } from './assets'
+import { assetUrlFor, type AssetIndex } from './assets'
 import type { AssetEntry } from './types'
 
 export const PASTA_EMBLEMAS = 'Recursos e Mídia/Imagens/Emblemas/transparent'
@@ -22,7 +22,7 @@ export function emblemaDe(index: AssetIndex | undefined, nome: string | null | u
 
 /** URL servível do desenho (miniatura quando o build gerou) para a máscara CSS. */
 export function emblemaUrl(entry: AssetEntry, pequeno: boolean): string {
-  return pequeno ? thumbUrl(entry) : assetUrl(entry)
+  return assetUrlFor(entry, pequeno) // thumb só no build (em dev não existe; máscara CSS não tem onError)
 }
 
 /** Escapa a URL para dentro de `url("…")` do CSS (aspas e barra invertida). */
