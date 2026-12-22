@@ -8,6 +8,7 @@ import { supabaseClient } from './session-repo/supabase'
 import { APP_VERSION } from '../pwa-update'
 import { getLogs, isDebugOn, type DebugEntry } from './debug-log'
 import { gitHubLogin } from './github-login'
+import { lerRegistro, type Linha } from './registro-sessao'
 
 /** Tipo do report — escolhido pelo autor no modal. Vira a label da issue
  *  (bug/enhancement), pra priorizar bugs primeiro. */
@@ -27,6 +28,9 @@ export interface BugReport {
     /** Login do GitHub de quem mandou (ausente = convidado). */
     reporter?: string
     logs?: DebugEntry[]
+    /** Trecho do registro leve (sempre ligado) dos últimos minutos DESTE aparelho,
+     *  sem texto digitado — p6-171: o relato de problema leva o trecho da hora. */
+    registro?: Linha[]
   }
 }
 
@@ -69,6 +73,7 @@ export async function enviarBugReport(texto: string, tipo: TipoReport = 'bug'): 
         .map((l) => ({ ...l, msg: redactSecrets(l.msg) }))
     : []
   const reporter = gitHubLogin()
+  const registro = await trechoRecente()
   const report: BugReport = {
     texto: limpo,
     tipo,
@@ -80,6 +85,7 @@ export async function enviarBugReport(texto: string, tipo: TipoReport = 'bug'): 
       // Atribuição (pedido 2026-08-15): a triagem cita "Reportado por @fulano"
       ...(reporter ? { reporter } : {}),
       ...(logs.length ? { logs } : {}),
+      ...(registro.length ? { registro } : {}),
     },
   }
   if (sender) {
@@ -88,4 +94,14 @@ export async function enviarBugReport(texto: string, tipo: TipoReport = 'bug'): 
   }
   await inserirAnon(report)
   return { canal: 'anon' }
+}
+
+/** Últimos 15 minutos do registro leve deste aparelho (até 300 linhas). */
+async function trechoRecente(): Promise<Linha[]> {
+  try {
+    const corte = Date.now() - 15 * 60_000
+    return (await lerRegistro()).filter((l) => l.t >= corte).slice(-300)
+  } catch {
+    return []
+  }
 }

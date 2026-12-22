@@ -32,6 +32,8 @@ export interface Linha {
   e?: string
   /** atraso em ms (servidor, gravação). */
   d?: number
+  /** desempate de linhas no mesmo milissegundo (só local; não sobe). */
+  i?: number
 }
 
 export interface CamposRegistro {
@@ -86,6 +88,7 @@ let persistente = false
 let timer: ReturnType<typeof setTimeout> | null = null
 let gravando: Promise<void> = Promise.resolve()
 let ganchos = false
+let sequencia = 0
 
 export function definirContexto(ctx: { quem?: string | null; sessao?: string | null }): void {
   if (ctx.quem !== undefined) quem = ctx.quem ?? undefined
@@ -129,7 +132,7 @@ function codigoAcao(a: string): string {
 // ── registrar (caminho quente: só empurra num array) ───────────────────────
 export function registrar(acao: string, campos?: CamposRegistro): void {
   if (!registroLigado()) return
-  const l: Linha = { t: Date.now(), a: codigoAcao(acao), v: APP_VERSION }
+  const l: Linha = { t: Date.now(), a: codigoAcao(acao), v: APP_VERSION, i: ++sequencia }
   if (quem) l.q = quem
   if (sessao) l.s = sessao
   if (campos?.erro !== undefined) l.e = erroCurto(campos.erro)
@@ -187,7 +190,7 @@ export async function lerRegistro(): Promise<Linha[]> {
       guardado = []
     }
   }
-  return [...guardado, ...memoria, ...pendentes].sort((x, y) => x.t - y.t)
+  return [...guardado, ...memoria, ...pendentes].sort((x, y) => x.t - y.t || (x.i ?? 0) - (y.i ?? 0))
 }
 
 /** Depois de enviar ao servidor: tira do aparelho o que já foi. */

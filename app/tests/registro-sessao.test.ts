@@ -65,7 +65,7 @@ describe('registro leve da sessão', () => {
     const linhas = await lerRegistro()
     expect(linhas).toHaveLength(3)
     for (const l of linhas) {
-      expect(Object.keys(l).every((k) => ['t', 'a', 'q', 's', 'v', 'e', 'd'].includes(k))).toBe(true)
+      expect(Object.keys(l).every((k) => ['t', 'a', 'q', 's', 'v', 'e', 'd', 'i'].includes(k))).toBe(true)
       expect(l.q).toBe('u-1')
       expect(l.s).toBe('s-1')
       expect(typeof l.v).toBe('string')

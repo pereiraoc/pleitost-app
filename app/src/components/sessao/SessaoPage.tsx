@@ -89,6 +89,8 @@ import { activeWorld } from '../../data/world'
 import { applyFmEdits, getHeroEdits, onHeroWrite, writeHeroEdit } from '../../data/hero-store'
 import { pushLog } from '../../data/debug-log'
 import { definirContexto, iniciarRegistro, registrar } from '../../data/registro-sessao'
+import { iniciarEnvioRegistro } from '../../data/registro-envio'
+import { supabaseClient } from '../../data/session-repo/supabase'
 import { useDetail } from '../../data/detail-context'
 import { StatsLinha } from './StatsLinha'
 import { Lightbox } from '../Lightbox'
@@ -175,6 +177,7 @@ export function LiveSessionBridge() {
   // E17 (p6-170): registro leve sempre ligado — quem e qual mesa entram em cada linha
   useEffect(() => {
     iniciarRegistro()
+    iniciarEnvioRegistro(() => supabaseClient())
     definirContexto({ quem: user?.id ?? null, sessao: remoteId ?? null })
     if (user && remoteId) registrar('sessao.abrir')
   }, [user, remoteId])
