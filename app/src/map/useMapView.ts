@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { marcarSuperficieDeGesto } from '../components/layout/gesture-surface'
 import { pushLog } from '../data/debug-log'
+import { registrar } from '../data/registro-sessao'
 import { escolherDriver, transformCss, type TransformDriver } from './transform-driver'
 import { lerMapaDebug } from './mapa-debug'
 
@@ -303,6 +304,8 @@ export function useMapView(opts: UseMapViewOpts = {}): UseMapView {
     if (st && st.entradas > 0) {
       const ms = Math.round(agora() - st.t0)
       const dbg = lerMapaDebug()
+      // registro leve (sempre ligado): só o código e a duração do gesto
+      registrar('mapa.gesto', { atrasoMs: ms })
       pushLog('mapa', 'gesto', {
         ms,
         driver: driver.nome,
