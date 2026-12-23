@@ -149,9 +149,6 @@ export function estadoRoda(input: {
   /** Essências vindas da técnica ESSÊNCIA INVERTIDA (a pura do elemento
    *  oposto): exceção explícita — nem oposta nem caminho. */
   invertidas?: Set<string>
-  /** Linha MENOR (Treinamento de Animista): sem âncora — a primeira é de
-   *  qualquer essência do elemento da sintonia. */
-  primeiraDaSintonia?: boolean
   /** Total do slot U (técnica Essência Universal) no escopo: sem ele, as
    *  universais ficam fechadas. */
   slotsU?: number
@@ -185,14 +182,11 @@ export function estadoRoda(input: {
   const ancoras = [...(input.ancoras ?? [])].filter((b) => roda.ordem.includes(b) && !invertidas.has(b))
 
   // Adepta: vizinhas do que tem (âncoras inclusas); sem nada ainda, a pura da
-  // sintonia (Animista sem a concessão) ou o elemento da sintonia (Menor).
+  // sintonia — no Animista sem a concessão e na linha Menor (Treinamento de
+  // Animista: a primeira escolha é obrigatoriamente a pura).
   const alcance = new Set<string>()
   for (const b of [...ciclo, ...univA]) for (const v of adj(b)) alcance.add(v)
-  if (ciclo.length === 0) {
-    if (input.primeiraDaSintonia) {
-      for (const b of roda.ordem) if (sintonia && roda.elemento[b] === sintonia) alcance.add(b)
-    } else if (pura && !druida) alcance.add(pura)
-  }
+  if (ciclo.length === 0 && pura && !druida) alcance.add(pura)
   const universalAberta = (input.slotsU ?? 0) > 0
   for (const b of todas) {
     const universal = roda.universais.includes(b)
@@ -236,11 +230,9 @@ export function estadoRoda(input: {
   const raizes = [
     ...(ancoras.length
       ? ancoras.filter((b) => tem.A.has(b))
-      : input.primeiraDaSintonia
-        ? ciclo.filter((b) => roda.elemento[b] === sintonia)
-        : pura && !druida && tem.A.has(pura)
-          ? [pura]
-          : []),
+      : pura && !druida && tem.A.has(pura)
+        ? [pura]
+        : []),
     // a universal vem da técnica, fora do caminho: também é raiz
     ...univA,
   ]

@@ -153,22 +153,20 @@ describe('Animista LOCAL: pick de essência ao vivo → magias no card (bug #4c)
     })
     renderHero(id)
     const no = (k: string) => document.querySelector(`[data-roda-essencias] [data-roda-no="${k}"]`)
-    await waitFor(() => expect(no('A:Essência Flamejante')?.getAttribute('data-roda-estado')).toBe('livre'), {
+    // a pura já vem com o Treinamento; o slot do nível 4 é da vizinha
+    await waitFor(() => expect(no('A:Essência Flamejante')?.getAttribute('data-roda-estado')).toBe('tem'), {
       timeout: 15000,
     })
-    fireEvent.click(no('A:Essência Flamejante')!)
-    expect(no('A:Essência Flamejante')?.getAttribute('data-roda-estado')).toBe('livre')
-    expect(JSON.stringify((getLocalDoc(id)!.frontmatter as any).Habilidades.Lista)).not.toContain('Essência Flamejante Menor')
+    fireEvent.click(no('A:Essência Explosiva')!)
+    expect(no('A:Essência Explosiva')?.getAttribute('data-roda-estado')).toBe('livre')
+    expect(JSON.stringify((getLocalDoc(id)!.frontmatter as any).Habilidades.Lista)).not.toContain('Essência Explosiva Menor')
     const circulo = document.querySelector('[data-roda-essencias]') as HTMLElement
     fireEvent.click(within(circulo).getByText('✎ Alterar'))
-    fireEvent.click(no('A:Essência Flamejante')!)
-    await waitFor(() => expect(no('A:Essência Flamejante')?.getAttribute('data-roda-estado')).toBe('tem'))
-    expect(JSON.stringify((getLocalDoc(id)!.frontmatter as any).Habilidades.Lista)).toContain(
-      '{"[[Essência Flamejante Menor]]":"Slot.A"}',
-    )
-    // segue na edição: a próxima vizinha sai no mesmo gesto
     fireEvent.click(no('A:Essência Explosiva')!)
     await waitFor(() => expect(no('A:Essência Explosiva')?.getAttribute('data-roda-estado')).toBe('tem'))
+    expect(JSON.stringify((getLocalDoc(id)!.frontmatter as any).Habilidades.Lista)).toContain(
+      '{"[[Essência Explosiva Menor]]":"Slot.A"}',
+    )
   })
 
   it('classe SEM subclasse: o select de classe ocupa a linha inteira', { timeout: 30000 }, async () => {

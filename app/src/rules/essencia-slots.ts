@@ -4,7 +4,8 @@
 // Animista — contas em rules/slots-magia.ts), e o que ele compra é uma
 // ESSÊNCIA, gravada em `Habilidades.Lista` com a fonte `Slot.<rank>`
 // ({"[[Essência Mineral Adepta]]": "Slot.A"}). As magias seguem vindo da
-// essência. A pura da sintonia (Magias Anima), a interface do Círculo
+// essência. A pura da sintonia (Magias Anima; na secundária, a Menor do
+// Treinamento de Animista, sem slot no N1), a interface do Círculo
 // Druídico e a Essência Invertida são concessões fixas (`Complementar`).
 // Regra de quem abre (vizinhança, opostos): rules/roda-essencias.ts.
 

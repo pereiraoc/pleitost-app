@@ -100,7 +100,8 @@ describe('card Magias Secundárias', () => {
 
   it('as essências Menores do Treinamento ganham o PRÓPRIO Círculo, nos slots secundários', async () => {
     // ESSÊNCIAS POR SLOT (2026-10-25): o pick antigo (Escolha.01 do
-    // Treinamento) migra pra Slot.A e gasta o slot de Magias.Secundaria.
+    // Treinamento) migra pra Slot.A; a pura da sintonia já é concessão da
+    // regra (2026-12-23) e não ocupa slot.
     window.localStorage.setItem(STORE_KEY, JSON.stringify(OVERLAY_MULTICLASS))
     renderZuko()
     await screen.findByText('Magias Secundárias')
@@ -110,7 +111,7 @@ describe('card Magias Secundárias', () => {
     await waitFor(() =>
       expect(sec.querySelector('[data-roda-no="A:Essência Flamejante"]')?.getAttribute('data-roda-estado')).toBe('tem'),
     )
-    expect(sec.querySelector('[data-roda-contador="A"]')?.textContent).toContain('1/1')
+    expect(sec.querySelector('[data-roda-contador="A"]')?.textContent).not.toMatch(/[1-9]\/\d/)
     // a Menor não conta no Círculo principal
     const pri = document.querySelectorAll('[data-roda-essencias]')[0]!
     expect(pri.textContent).not.toContain('Menores')

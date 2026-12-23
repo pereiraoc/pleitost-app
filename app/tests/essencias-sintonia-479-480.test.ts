@@ -3,8 +3,8 @@
 //  • Magias Anima: a PURA da sintonia vem fixa (Condicional Sintonia +
 //    Complementar) e o resto é slot de magia A (2 no N1, +1 no N2 e no N3) —
 //    vizinhança e oposto são do Círculo (rules/roda-essencias.ts).
-//  • Treinamento de Animista (secundária): slots SECUNDÁRIOS (A no N1 e N4,
-//    E no N7) pras Menores.
+//  • Treinamento de Animista (secundária): a PURA Menor da sintonia vem fixa, como na
+//    principal; slots SECUNDÁRIOS (A no N4, E no N7) pras outras Menores.
 //  • Essência Invertida: a pura do elemento OPOSTO, fixa (Adepta ou Menor).
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
@@ -70,16 +70,37 @@ describe('#480 — Treinamento de Animista (classe secundária)', () => {
     },
     Tecnicas: { Lista: [{ '[[Treinamento de Classe Secundária]]': 'Slot.A' }] },
   }
-  it('slots SECUNDÁRIOS: A 1 no N1, A 2 no N4, E 1 no N7 — sem tocar o primário', async () => {
+  it('slots SECUNDÁRIOS: nenhum no N1 (a pura já vem), A 1 no N4, E 1 no N7 — sem tocar o primário', async () => {
     const sec = async (n: number) => slotsAnima((await derivado({ ...base, 'Nível': n })).derivedFm['Magias']['Secundaria']['Lista'])
-    expect((await sec(1))['A']).toBe(1)
-    expect((await sec(4))['A']).toBe(2)
+    expect(Number((await sec(1))['A'] ?? 0)).toBe(0)
+    expect((await sec(4))['A']).toBe(1)
     const n7 = await sec(7)
-    expect(n7['A']).toBe(2)
+    expect(n7['A']).toBe(1)
     expect(n7['E']).toBe(1)
     const p = await derivado({ ...base, 'Nível': 7 })
     expect(Number(p.derivedFm['Magias']?.['Slots']?.['A'] ?? 0)).toBe(0)
     expect(semEscolhaDeEssencia(p)).toEqual([])
+  })
+  it.each([
+    ['do Fogo', 'Flamejante'],
+    ['da Água', 'Hidratante'],
+    ['da Terra', 'Mineral'],
+    ['do Vento', 'Ventania'],
+  ])('sintonia %s: já ganha a %s Menor, sem escolha', async (s, pura) => {
+    const p = await derivado({ ...base, Sintonia: `[[Traço Elemental ${s}]]`, 'Nível': 1 })
+    const menores = p.derivedFm['Habilidades']['Lista'].filter((r: object) => /Essência .* Menor/.test(JSON.stringify(r)))
+    expect(menores).toEqual([{ [`[[Essência ${pura} Menor]]`]: 'Regra.[[Treinamento de Animista]]' }])
+  })
+  it.each(['Slot.A', 'Escolha.01.[[Treinamento de Animista]]'])('ficha que já tinha a pura (%s): vira concessão e devolve o slot', async (fonte) => {
+    const fm = {
+      ...base,
+      'Nível': 4,
+      Habilidades: { Lista: [...base.Habilidades.Lista, { '[[Essência Hidratante Menor]]': fonte }, { '[[Essência Torrencial Menor]]': 'Slot.A' }] },
+    }
+    const lista = JSON.stringify((await derivado(fm)).derivedFm['Habilidades']['Lista'])
+    expect(lista).toContain('{"[[Essência Hidratante Menor]]":"Regra.[[Treinamento de Animista]]"}')
+    expect(lista).toContain('{"[[Essência Torrencial Menor]]":"Slot.A"}')
+    expect(lista.match(/Hidratante Menor/g)).toHaveLength(1)
   })
 })
 
@@ -116,6 +137,28 @@ describe('#479/#485 — Essência Invertida: pura OPOSTA fixa, sintonia × conte
     const magias = p.derivedFm['Magias']
     expect(JSON.stringify(magias['Secundaria']['Lista'])).toContain('Barreira de Pedra')
     expect(JSON.stringify(magias['Lista'] ?? '')).not.toContain('Barreira de Pedra')
+  })
+})
+
+// A pura do Vento é a invertida da Terra: a mesma nota é alcançada por dois
+// caminhos com condições diferentes, e basta UM valer.
+describe('pura + Invertida juntas: as magias das DUAS essências', () => {
+  it.each([
+    ['do Fogo', 'Raio Flamejante', "Atadura d'Água"],
+    ['da Água', "Atadura d'Água", 'Raio Flamejante'],
+    ['da Terra', 'Barreira de Pedra', 'Corte de Vento'],
+    ['do Vento', 'Corte de Vento', 'Barreira de Pedra'],
+  ])('Animista %s', async (s, daPura, daInvertida) => {
+    const p = await derivado({
+      Classe: '[[Animista]]',
+      Sintonia: `[[Traço Elemental ${s}]]`,
+      'Nível': 6,
+      Tecnicas: { Lista: [{ '[[Essência Invertida]]': 'Slot.E' }] },
+    })
+    const magias = JSON.stringify(p.derivedFm['Magias']['Lista'])
+    expect(magias).toContain(daPura)
+    expect(magias).toContain(daInvertida)
+    expect(magias.split(daPura)).toHaveLength(2) // sem duplicar
   })
 })
 

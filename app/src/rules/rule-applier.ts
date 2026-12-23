@@ -542,10 +542,22 @@ export function applyRule(rule: ParsedRule, model: RulesModel, deltas: Deltas, c
   if (!condPasses) {
     return { applied: false, reason: 'condition-false' }
   }
-  if (!provenanceMatches(rule.provenance, ctx, model)) {
+  if (!algumCaminhoVale(rule, ctx, model)) {
     return { applied: false, reason: 'provenance-mismatch' }
   }
   return applyAction(rule, deltas, ctx, model)
+}
+
+/** A nota da regra é alcançada por ao menos um caminho válido. */
+export function algumCaminhoVale(
+  rule: Pick<ParsedRule, 'provenance' | 'outrosCaminhos'>,
+  ctx: ApplyContext,
+  model: RulesModel,
+): boolean {
+  return (
+    provenanceMatches(rule.provenance, ctx, model) ||
+    !!rule.outrosCaminhos?.some((prov) => provenanceMatches(prov, ctx, model))
+  )
 }
 
 /** Espelho de provenanceMatches (plugin rule-applier.ts:842-855). */

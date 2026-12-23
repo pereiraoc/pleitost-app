@@ -22,7 +22,7 @@ import { ATRIBUTOS, type RulesModel, type FontedLink, type AtributoId } from './
 import {
   applyRule,
   conditionPasses,
-  provenanceMatches,
+  algumCaminhoVale,
   scopePasses,
   wikilinkBasename,
   wikilinkTarget,
@@ -168,7 +168,13 @@ export interface BfsResult {
  *  nível (todo depth-d entra antes de qualquer depth-(d+1)), a ORDEM de visita
  *  aqui é IDÊNTICA à serial: mesmo "vencedor" por doc (1º a marcar `visited`),
  *  mesma provenance herdada, mesmo `parsedRules` — só as chamadas de rede/disco
- *  do mesmo nível passam a ser concorrentes. */
+ *  do mesmo nível passam a ser concorrentes.
+ *
+ *  VÁRIOS CAMINHOS (2026-12-23, diverge do plugin): reencontrar uma nota por
+ *  outro caminho não repete as regras dela — anota as condições desse caminho
+ *  em `outrosCaminhos` e segue pros filhos. Caminho cujas condições já contêm
+ *  as de um anterior não acrescenta nada e para ali (o que também fecha
+ *  ciclos). */
 export async function bfsRules(
   seeds: string[],
   resolver: DocResolver,
@@ -177,6 +183,8 @@ export async function bfsRules(
   const parsedRules: ParsedRule[] = []
   const visited = new Set<string>()
   const visitedDocs = new Map<string, VaultDoc>()
+  const regrasDaNota = new Map<string, ParsedRule[]>()
+  const caminhosDaNota = new Map<string, Array<Set<string>>>()
   type QueueItem = { wikilinkOrPath: string; depth: number; inheritedConstraints: InheritedConstraint[] }
   let frontier: QueueItem[] = seeds.map((s) => ({ wikilinkOrPath: s, depth: 1, inheritedConstraints: [] }))
 
@@ -198,15 +206,29 @@ export async function bfsRules(
       const item = frontier[i]!
       const doc = docs[i]
       if (!doc) continue
-      if (visited.has(doc.id)) continue
-      visited.add(doc.id)
-      visitedDocs.set(doc.basename, doc)
+      const caminho = new Set(item.inheritedConstraints.map((c) => JSON.stringify(c)))
+      const caminhos = caminhosDaNota.get(doc.id) ?? []
+      if (caminhos.some((c) => [...c].every((k) => caminho.has(k)))) continue
+      caminhos.push(caminho)
+      caminhosDaNota.set(doc.id, caminhos)
+      const primeira = !visited.has(doc.id)
+      if (primeira) {
+        visited.add(doc.id)
+        visitedDocs.set(doc.basename, doc)
+        regrasDaNota.set(doc.id, parsedRulesOf(doc))
+      }
 
-      for (const parsed of parsedRulesOf(doc)) {
+      // Reencontro usa as MESMAS regras: o pick injetado no escopo delas vale
+      // também pras condições herdadas pelos filhos.
+      for (const parsed of regrasDaNota.get(doc.id)!) {
         // Herda constraints acumuladas no caminho BFS até esta nota
         // (plugin rule-elements-extractor.ts:299-323).
-        parsed.provenance = [...item.inheritedConstraints]
-        parsedRules.push(parsed)
+        if (primeira) {
+          parsed.provenance = [...item.inheritedConstraints]
+          parsedRules.push(parsed)
+        } else {
+          ;(parsed.outrosCaminhos ??= []).push([...item.inheritedConstraints])
+        }
         for (const next of extractRuleSeeds(parsed)) {
           const newConstraint: InheritedConstraint = {
             scope: parsed.scope,
@@ -644,7 +666,7 @@ async function extractHeroRulesOnce(
       const nonEscolhaScope = r.scope.filter((s) => s.kind !== 'escolha')
       if (!scopePasses(nonEscolhaScope, ctx, r.sourceNote)) return false
       if (!conditionPasses(r.condition, workingModel)) return false
-      if (!provenanceMatches(r.provenance, ctx, workingModel)) return false
+      if (!algumCaminhoVale(r, ctx, workingModel)) return false
       return true
     })
     // Inferência sobre o MODEL ORIGINAL (FM salvo), nunca o workingModel —
@@ -656,7 +678,7 @@ async function extractHeroRulesOnce(
     const concedidos = habilidadesConcedidasPorRegra(editable, (r) => {
       if (!scopePasses(r.scope, ctx, r.sourceNote)) return false
       if (!conditionPasses(r.condition, workingModel)) return false
-      return provenanceMatches(r.provenance, ctx, workingModel)
+      return algumCaminhoVale(r, ctx, workingModel)
     })
     const modelInferencia =
       concedidos.size === 0

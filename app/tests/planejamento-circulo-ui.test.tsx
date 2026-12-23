@@ -291,3 +291,28 @@ it('magia Anima avulsa antiga no plano não ocupa slot de essência: a escolha d
   expect(regsDe(id).filter((r) => r['alvo'] === '[[Essência Incendiária Experiente]]').map((r) => r['nivel'])).toEqual([5])
   expect(no()?.getAttribute('data-roda-estado')).toBe('tem')
 })
+
+it('Treinamento de Animista: a pura já vem, e o slot do N4 escolhe entre as outras duas do elemento', { timeout: 60000 }, async () => {
+  const id = createLocalEntity('Heroi', 'Guerreiro Elemental', {
+    ...(emptyHeroFrontmatter() as Record<string, unknown>),
+    Classe: '[[Guerreiro]]',
+    Sintonia: '[[Traço Elemental do Fogo]]',
+    'Nível': 4,
+    Atributos: { Principal: 'FOR', FOR: 3, AGI: 1, INT: 0, PRE: 2 },
+    Tecnicas: { Lista: [{ '[[Treinamento de Classe Secundária]]': 'Slot.A' }] },
+    Habilidades: { Lista: [{ '[[Treinamento de Animista]]': 'Escolha.[[Treinamento de Classe Secundária]]' }], Especiais: [] },
+  })
+  renderBiografia(id)
+  await abrirPlanejamento()
+  const no = (k: string) => document.querySelector(`[data-roda-essencias] [data-roda-no="A:Essência ${k}"]`)
+  const cards = () => [...document.querySelectorAll('[data-nivel]')]
+  const chip = (c: Element) => [...c.querySelectorAll('button')].find((b) => (b.textContent ?? '').includes('MAGIAS'))
+  await waitFor(() => expect(cards().some(chip)).toBe(true), { timeout: 15000 })
+  // nada a escolher antes do nível 4 (o 7 é a Experiente)
+  expect(cards().filter(chip).map((c) => c.getAttribute('data-nivel'))).toEqual(['4', '7'])
+  fireEvent.click(chip(cards().find(chip)!)!)
+  await waitFor(() => expect(no('Flamejante')?.getAttribute('data-roda-estado')).toBe('tem'), { timeout: 15000 })
+  expect(no('Incendiária')?.getAttribute('data-roda-estado')).toBe('livre')
+  expect(no('Explosiva')?.getAttribute('data-roda-estado')).toBe('livre')
+  expect(no('Sísmica')?.getAttribute('data-roda-estado')).toBe('fechado')
+})

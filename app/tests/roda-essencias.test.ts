@@ -134,19 +134,27 @@ describe('regras de escolha (Animista)', () => {
 })
 
 describe('linha MENOR (Treinamento de Animista)', () => {
-  it('sem nada: qualquer essência do elemento da sintonia; universal só com o slot U', () => {
-    const s = estadoRoda({ roda, sintonia: 'Água', tem: tem([]), primeiraDaSintonia: true })
-    const livres = Object.entries(s.no.A).filter(([, v]) => v === 'livre').map(([k]) => k).sort()
-    expect(livres).toEqual([E('Congelante'), E('Hidratante'), E('Torrencial')].sort())
-    expect(s.no.A[E('de Criação')]).toBe('fechado')
-    expect(s.no.A[E('Flamejante')]).toBe('oposto')
+  // Decisão do mestre (2026-12-23): a primeira é obrigatoriamente a PURA da
+  // sintonia, como na classe principal; a segunda é uma das vizinhas dela.
+  it.each([
+    ['Fogo', 'Flamejante', ['Explosiva', 'Incendiária']],
+    ['Água', 'Hidratante', ['Congelante', 'Torrencial']],
+    ['Terra', 'Mineral', ['Enraizante', 'Sísmica']],
+    ['Vento', 'Ventania', ['Ciclonal', 'Relampejante']],
+  ])('%s: a primeira é só a %s; a segunda, uma das outras duas do elemento', (sintonia, pura, outras) => {
+    const livres = (t: string[]) =>
+      Object.entries(estadoRoda({ roda, sintonia, tem: tem(t) }).no.A).filter(([, v]) => v === 'livre').map(([k]) => k).sort()
+    expect(livres([])).toEqual([E(pura)])
+    expect(livres([pura])).toEqual(outras.map(E).sort())
   })
-  it('depois da primeira: vizinhas; universal com o U secundário (Criação/Destruição Menor)', () => {
-    const sem = estadoRoda({ roda, sintonia: 'Água', tem: tem(['Torrencial']), primeiraDaSintonia: true })
-    expect(sem.no.A[E('de Criação')]).toBe('fechado')
-    expect(sem.no.A[E('Hidratante')]).toBe('livre')
-    expect(sem.invalidas.size).toBe(0)
-    const com = estadoRoda({ roda, sintonia: 'Água', tem: tem(['Torrencial']), primeiraDaSintonia: true, slotsU: 1 })
+  it('sem a pura, a outra essência do elemento fica inválida e a pura se oferece', () => {
+    const s = estadoRoda({ roda, sintonia: 'Água', tem: tem(['Torrencial']) })
+    expect(s.invalidas.has(`A:${E('Torrencial')}`)).toBe(true)
+    expect(s.no.A[E('Hidratante')]).toBe('livre')
+  })
+  it('universal só com o U secundário (Criação/Destruição Menor)', () => {
+    expect(estadoRoda({ roda, sintonia: 'Água', tem: tem(['Hidratante']) }).no.A[E('de Criação')]).toBe('fechado')
+    const com = estadoRoda({ roda, sintonia: 'Água', tem: tem(['Hidratante']), slotsU: 1 })
     expect(com.no.A[E('de Criação')]).toBe('livre')
     expect(com.no.A[E('de Destruição')]).toBe('livre')
   })

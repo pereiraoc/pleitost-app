@@ -92,6 +92,10 @@ export interface ParsedRule {
   action: RuleAction
   raw: string
   provenance: InheritedConstraint[]
+  /** Outros caminhos do BFS até a MESMA nota, cada um com as condições dele: a
+   *  regra vale se QUALQUER caminho valer (a pura da sintonia e a Essência
+   *  Invertida concedem a mesma nota sob sintonias diferentes). */
+  outrosCaminhos?: InheritedConstraint[][]
 }
 
 /** AST de um doc do vault-data: cada linha do `Elementos_de_Regra` vira

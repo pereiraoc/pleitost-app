@@ -28,6 +28,7 @@ import {
   parseEssencia,
   parseEssenciaMenor,
   pontesDosRequer,
+  puraDe,
   rodaDoCatalogo,
   SUFIXO_TIER,
   type Composta,
@@ -272,7 +273,6 @@ function Roda({
     ancoras,
     elementos,
     invertidas,
-    primeiraDaSintonia: menor,
     slotsU: slots.U.total,
     pontes,
     universaisLegitimas,
@@ -335,7 +335,8 @@ function Roda({
     if (!existe(alvoDe(base, t))) return `${nome} — ainda sem nota na vault`
     if (t === 'A' && universal(base)) return `${nome} — precisa da técnica ${reskinName('Essência Universal')}`
     if (t === 'A') {
-      if (menor && tem.A.size === 0) return `${nome} — a primeira é do elemento da ${reskinText('sintonia')}`
+      const pura = sintonia ? puraDe(roda, sintonia) : null
+      if (menor && pura && !tem.A.has(pura)) return `${nome} — a primeira é a pura da ${reskinText('sintonia')} (${nomeCurto(pura)})`
       return `${nome} — precisa de uma vizinha no ciclo`
     }
     if (t === 'M' && composta.has(base)) {
