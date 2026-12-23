@@ -194,3 +194,100 @@ describe('Planejamento: Círculo das Essências no nível', () => {
     )
   })
 })
+
+// FICHA ADIANTADA (Inri Prismo, 2026-12-22): Experientes gravadas num herói de
+// Nível 1 (que não tem slot Experiente). No N5 o slot estava livre, mas o nó
+// contava como "já tem" e o clique só abria a nota.
+describe('Planejamento: gasto gravado num nível sem slot', () => {
+  const adiantado = () =>
+    structuredClone(
+      JSON.parse(fs.readFileSync(path.join(appDir, 'tests/fixtures/heroes/heroi-adiantado-animista.json'), 'utf8')).frontmatter,
+    ) as Record<string, unknown>
+  const no = (k: string) => document.querySelector(`[data-roda-essencias] [data-roda-no="${k}"]`)
+  const estado = (k: string) => no(k)?.getAttribute('data-roda-estado')
+  async function abrirMagias(nivel: number) {
+    const card = document.querySelector(`[data-nivel="${nivel}"]`) as HTMLElement
+    fireEvent.click([...card.querySelectorAll('button')].find((b) => (b.textContent ?? '').includes('MAGIAS'))!)
+    await waitFor(() => expect(document.querySelector('[data-roda-essencias]')).toBeTruthy(), { timeout: 15000 })
+  }
+
+  it('o slot livre do N5 paga a Incendiária Experiente; subir de nível a devolve pra ficha', { timeout: 60000 }, async () => {
+    const id = createLocalEntity('Heroi', 'Adiantado', adiantado())
+    renderBiografia(id)
+    await abrirPlanejamento()
+    await abrirMagias(5)
+    await waitFor(() => expect(estado('E:Essência Incendiária')).toBe('livre'), { timeout: 15000 })
+    fireEvent.click(no('E:Essência Incendiária')!)
+    await waitFor(() => {
+      expect(regsDe(id).filter((r) => r['alvo'] === '[[Essência Incendiária Experiente]]')).toEqual([
+        expect.objectContaining({ nivel: 5, rank: 'E' }),
+      ])
+      expect(habDe(id)).not.toContain('Essência Incendiária Experiente')
+    })
+    await waitFor(() => expect(estado('E:Essência Incendiária')).toBe('tem'))
+    expect(document.querySelector('[data-roda-contador="E"]')?.textContent).toContain('1/1')
+    fireEvent.click(screen.getByLabelText('Fechar editor'))
+    setLocalEntityFm(id, 'Nível', 5)
+    await waitFor(() => expect(habDe(id)).toContain('{"[[Essência Incendiária Experiente]]":"Slot.E"}'), { timeout: 20000 })
+  })
+
+  it('magia avulsa gravada sem slot também se paga no nível que tem o slot', { timeout: 60000 }, async () => {
+    const id = createLocalEntity('Heroi', 'Adiantado 3', adiantado())
+    renderBiografia(id)
+    await abrirPlanejamento()
+    await abrirMagias(7)
+    const aprender = () => document.querySelector('button[aria-label="Aprender Heroísmo (secundária)"]') as HTMLButtonElement | null
+    await waitFor(() => expect(aprender()).toBeTruthy(), { timeout: 15000 })
+    fireEvent.click(aprender()!)
+    await waitFor(() => {
+      expect(regsDe(id).filter((r) => r['alvo'] === '[[Heroísmo]]')).toEqual([expect.objectContaining({ nivel: 7, sec: true })])
+      expect(JSON.stringify((getLocalEntity(id)!.frontmatter as Record<string, any>)['Magias'])).not.toContain('Heroísmo')
+    })
+  })
+
+  it('a inválida se desfaz pelo Círculo de qualquer nível, como o aviso manda', { timeout: 60000 }, async () => {
+    const id = createLocalEntity('Heroi', 'Adiantado 2', adiantado())
+    renderBiografia(id)
+    await abrirPlanejamento()
+    await abrirMagias(5)
+    await waitFor(() => expect(estado('E:Essência Mineral')).toBe('tem'), { timeout: 15000 })
+    fireEvent.click(no('E:Essência Mineral')!)
+    await waitFor(() => {
+      expect(habDe(id)).not.toContain('Essência Mineral Experiente')
+      expect(regsDe(id).some((r) => r['alvo'] === '[[Essência Mineral Experiente]]')).toBe(false)
+    })
+  })
+})
+
+// Inri Prismo, 2026-12-22: o plano guardava magias Anima AVULSAS do sistema
+// antigo (hoje o slot da Anima só compra essência). A Básica do N5 cobria-se
+// com o slot Experiente do nível, e o heal devolvia a essência pro N6 segundos
+// depois do clique.
+it('magia Anima avulsa antiga no plano não ocupa slot de essência: a escolha do N5 fica', { timeout: 60000 }, async () => {
+  const id = createLocalEntity('Heroi', 'Plano antigo', {
+    ...(emptyHeroFrontmatter() as Record<string, unknown>),
+    Classe: '[[Animista]]',
+    Sintonia: '[[Traço Elemental do Fogo]]',
+    'Nível': 1,
+    Atributos: { Principal: 'PRE', FOR: 0, AGI: 1, INT: 2, PRE: 3 },
+    Habilidades: { Lista: [{ '[[Essência Incendiária Adepta]]': 'Slot.A' }], Especiais: [] },
+    Planejamento: {
+      gastosSlots: [
+        { nivel: 5, tipo: 'magia', rank: 'B', alvo: "[[Atadura d'Água]]", contexto: 'Anima' },
+        { nivel: 4, tipo: 'magia', rank: 'E', alvo: '[[Essência Flamejante Experiente]]', contexto: 'Anima' },
+      ],
+      nivelSincronizado: 1,
+    },
+  })
+  renderBiografia(id)
+  await abrirPlanejamento()
+  const card = document.querySelector('[data-nivel="5"]') as HTMLElement
+  fireEvent.click([...card.querySelectorAll('button')].find((b) => (b.textContent ?? '').includes('MAGIAS'))!)
+  const no = () => document.querySelector('[data-roda-essencias] [data-roda-no="E:Essência Incendiária"]')
+  await waitFor(() => expect(no()?.getAttribute('data-roda-estado')).toBe('livre'), { timeout: 15000 })
+  fireEvent.click(no()!)
+  // espera o rebuild + heal: a escolha não pode ser empurrada de nível
+  await new Promise((ok) => setTimeout(ok, 2500))
+  expect(regsDe(id).filter((r) => r['alvo'] === '[[Essência Incendiária Experiente]]').map((r) => r['nivel'])).toEqual([5])
+  expect(no()?.getAttribute('data-roda-estado')).toBe('tem')
+})

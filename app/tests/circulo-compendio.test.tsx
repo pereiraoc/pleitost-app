@@ -64,6 +64,29 @@ describe('Ciclo Elemental no compêndio', () => {
     expect(container.textContent).not.toMatch(/SINTONIA|ESCOLHIDA/)
   })
 
+  // Desenho original (Rascunhos de Essências Mestre, Tier 3): as Mestre são
+  // bolas do tamanho das Adeptas, com o nome dentro, ligadas ao colchete das
+  // duas Experientes por um "+" e uma seta.
+  it('anel Mestre: bolas do tamanho das Adeptas, nome dentro, nada se sobrepõe', async () => {
+    const { container } = renderHub()
+    const mestres = () => nos(container).filter((n) => /^M:Essência d[aeo]s? /.test(n.dataset.rodaNo!) && n.dataset.rodaMestre)
+    await waitFor(() => expect(mestres()).toHaveLength(12), { timeout: 8000 })
+    const disco = (n: SVGGElement) => {
+      const c = n.querySelector('[data-roda-disco]')!
+      return { x: Number(c.getAttribute('cx')), y: Number(c.getAttribute('cy')), r: Number(c.getAttribute('r')) }
+    }
+    const adeptas = nos(container).filter((n) => /^A:/.test(n.dataset.rodaNo!) && n.querySelector('[data-roda-disco]'))
+    expect(adeptas).toHaveLength(12)
+    for (const m of mestres()) {
+      expect(disco(m).r).toBe(disco(adeptas[0]!).r)
+      expect(m.querySelector('text')?.textContent?.length).toBeGreaterThan(3)
+    }
+    expect(container.querySelectorAll('[data-roda-colchete]')).toHaveLength(12)
+    const todos = nos(container).filter((n) => n.querySelector('[data-roda-disco]')).map(disco)
+    for (const [i, a] of todos.entries())
+      for (const b of todos.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r)
+  })
+
   it('clicar numa essência abre a nota dela', async () => {
     const { container } = renderHub()
     const no = () => container.querySelector('[data-roda-no="E:Essência Flamejante"]')

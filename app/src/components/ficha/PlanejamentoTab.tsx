@@ -855,6 +855,16 @@ export function PlanejamentoPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs
       }
     })
   const registraEAplica = (r: GastoRegistrado, aplica: () => void, pool?: PoolMagia) => {
+    // Gasto que já estava na FICHA (gravado num nível sem slot) e agora é pago
+    // por um nível FUTURO: sai da ficha e volta quando o herói chegar lá —
+    // senão o registro futuro seria contradito pela ficha no rebuild.
+    if (r.tipo === 'magia' && r.nivel > nivelAtual) {
+      const real = (cardsRef.current ?? [])
+        .flatMap((c) => c.gastos.magias)
+        .find((g) => !g.planejado && wikiTarget(g.link) === wikiTarget(r.alvo) && g.secundaria === !!r.sec)
+      if (real?.essencia) desfazEssencia(r.alvo)
+      else if (real) (real.secundaria ? desfazMagiaSec : desfazMagia)(real.escola, real.link)
+    }
     registrar(r)
     if (r.nivel <= nivelAtual) aplica()
     otimista((cs) => {
@@ -896,6 +906,7 @@ export function PlanejamentoPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs
             addLinha(circ.fmSalvo)
             circ.slots[r.rank].usados++
           }
+        if (essencia) for (const c of cs) for (const circ of c.circulos) delete circ.semSlot[base]
       } else if (r.tipo === 'especialidade' || r.tipo === 'maestria') {
         // dedup como o registrar: uma instância por (tipo, alvo) — clique
         // repetido não empilha a linha (#495)
@@ -1306,11 +1317,15 @@ export function PlanejamentoPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs
 
   /** Magias conhecidas ANTES do nível (contexto) — gastos e concessões dos
    *  cards anteriores. */
-  const magiasConhecidasAntes = (nivel: number): Set<string> => {
+  const magiasConhecidasAntes = (nivel: number, soPagasAntesDe?: number): Set<string> => {
     const out = new Set<string>()
     for (const c of cards ?? []) {
       if (c.nivel >= nivel) break
-      for (const g of c.gastos.magias) out.add(wikiTarget(g.link))
+      for (const g of c.gastos.magias) {
+        // gravada sem slot num nível anterior: segue à venda no editor deste
+        if (soPagasAntesDe !== undefined && g.semSlot && c.nivel < soPagasAntesDe) continue
+        out.add(wikiTarget(g.link))
+      }
       for (const m of c.magiasRegra) out.add(wikiTarget(m.link))
     }
     return out
@@ -1358,6 +1373,7 @@ export function PlanejamentoPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs
         fmSalvo={circ.fmSalvo}
         slots={circ.slots}
         menor={circ.sec}
+        semSlot={circ.semSlot}
         edit
         onAdd={(alvo, tier) =>
           tier !== 'U' &&
@@ -1380,7 +1396,7 @@ export function PlanejamentoPanel({ doc, refs }: { doc: VaultDoc; refs: HeroRefs
     ))
 
   const editorMagiasNivel = (card: LevelCard) => {
-    const conhecidas = magiasConhecidasAntes(card.nivel + 1)
+    const conhecidas = magiasConhecidasAntes(card.nivel + 1, card.nivel)
     /** Pools que pagam uma magia AVULSA da escola (a Anima não tem: o slot dela
      *  compra essência, no Círculo). */
     const prefsDe = (escola: string): PoolMagia[] => (ESCOLAS_POR_ESSENCIA.has(escola) ? [] : poolsDaEscola(escola))

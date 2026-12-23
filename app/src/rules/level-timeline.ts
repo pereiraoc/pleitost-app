@@ -53,6 +53,9 @@ export interface GastoMagia {
   essencia?: boolean
   /** Pool que pagou o gasto (rules/slots-magia.ts). */
   pool?: PoolMagia
+  /** Gasto REAL num nível que não tem slot pra ele (ficha adiantada ou
+   *  estourada): um nível seguinte com slot livre pode pagá-lo. */
+  semSlot?: boolean
 }
 
 export interface TimelineChoice {
@@ -101,6 +104,14 @@ export function ehRegistroEssencia(r: Pick<GastoRegistrado, 'tipo' | 'alvo'>): b
   return r.tipo === 'magia' && ehEssencia(wlBase(r.alvo))
 }
 
+/** Magia Anima AVULSA (plano de antes das essências por slot): o slot da Anima
+ *  só compra essência, então ela não ocupa slot nenhum. Sem isso a Básica se
+ *  cobria com o slot Experiente do nível e o heal empurrava a essência
+ *  escolhida ali pro nível seguinte. */
+function ehAnimaAvulsa(alvo: string, escola: string | undefined): boolean {
+  return ESCOLAS_POR_ESSENCIA.has(escola ?? '') && !ehEssencia(wlBase(alvo))
+}
+
 /** Círculo das Essências de UM nível do Planejamento: só nos níveis que
  *  ganham slot A/E/M na escola das essências. `fm` = derivado do nível sem as
  *  essências compradas DEPOIS dele; `fmSalvo` = só as compradas NESTE nível
@@ -112,6 +123,9 @@ export interface CirculoNivel {
   /** U (Essência Universal) vem de técnica, não de nível: sempre 0 aqui —
    *  a universal se compra na aba Magias. */
   slots: Record<'A' | 'E' | 'M' | 'U', { total: number; usados: number }>
+  /** Essências de níveis ANTERIORES gravadas sem slot que as pague: o slot
+   *  livre deste nível pode pagá-las (nota → nível onde estão). */
+  semSlot: Record<string, number>
 }
 
 export function gastosRegistrados(fm: Record<string, unknown>): GastoRegistrado[] {
@@ -491,6 +505,7 @@ export function sanitizarRegistros(
   // passada 1: quem tem slot no próprio nível reivindica primeiro
   const claims = registros.map((r) => {
     if (!r.rank || !(r.tipo in pools)) return { r, ok: true }
+    if (r.tipo === 'magia' && ehAnimaAvulsa(r.alvo, r.contexto)) return { r, ok: true }
     return { r, ok: poolsDe(r).some((k) => pools[k]!.takeAt(r.rank!, r.nivel)) }
   })
   // passada 2: deslocados vão pro primeiro nível livre do MESMO rank
@@ -901,18 +916,20 @@ export async function buildLevelTimeline(
     sec: boolean,
     rank: 'B' | 'A' | 'E' | 'M',
     nivelReg?: number,
-  ): { nivel: number | null; pool: PoolMagia } => {
+    semPool = false,
+  ): { nivel: number | null; pool: PoolMagia; semSlot: boolean } => {
+    if (semPool) return { nivel: nivelReg ?? null, pool: prefs[0]!, semSlot: true }
     if (nivelReg !== undefined) {
       const p = prefs.find((x) => poolsMagia[x][sec ? 1 : 0].takeAt(rank, nivelReg))
-      return { nivel: nivelReg, pool: p ?? prefs[prefs.length - 1]! }
+      return { nivel: nivelReg, pool: p ?? prefs[prefs.length - 1]!, semSlot: !p }
     }
     // gasto REAL (sem registro) já aconteceu: nunca num nível acima do herói
     // — o que não cabe fica no presente (#509), estourando o contador
     for (const p of prefs) {
       const n = poolsMagia[p][sec ? 1 : 0].take(rank, 1, nivelHeroi)
-      if (n !== null) return { nivel: n, pool: p }
+      if (n !== null) return { nivel: n, pool: p, semSlot: false }
     }
-    return { nivel: null, pool: prefs[prefs.length - 1]! }
+    return { nivel: null, pool: prefs[prefs.length - 1]!, semSlot: true }
   }
   // Gasto sem slot explicável no ladder (pool esgotado/escopo desconhecido)
   // pertence ao PRESENTE do herói — cair no N10 espalhava tudo no fim do
@@ -1035,8 +1052,15 @@ export async function buildLevelTimeline(
   gastosMagia.sort((a, b) => a.prefs.length - b.prefs.length)
   for (const g of gastosMagia) {
     const reg = registroDe('magia', wlBase(g.link), g.escola, undefined, g.secundaria)
-    const { nivel, pool } = atribuiMagia(g.prefs, g.secundaria, g.rank, reg?.nivel)
-    cardDe(nivel).gastos.magias.push({ escola: g.escola, link: g.link, rank: g.rank, secundaria: g.secundaria, pool })
+    const { nivel, pool, semSlot } = atribuiMagia(g.prefs, g.secundaria, g.rank, reg?.nivel, ehAnimaAvulsa(g.link, g.escola))
+    cardDe(nivel).gastos.magias.push({
+      escola: g.escola,
+      link: g.link,
+      rank: g.rank,
+      secundaria: g.secundaria,
+      pool,
+      ...(semSlot ? { semSlot } : {}),
+    })
   }
 
   // ESSÊNCIAS compradas com slot de magia (Habilidades.Lista, Slot.<R>):
@@ -1056,8 +1080,16 @@ export async function buildLevelTimeline(
     const secundaria = ehMenor(alvo)
     const escola = [...ESCOLAS_POR_ESSENCIA][0]!
     const reg = registroDe('magia', alvo, escola, undefined, secundaria)
-    const { nivel } = atribuiMagia(['anima'], secundaria, rank, reg?.nivel)
-    cardDe(nivel).gastos.magias.push({ escola, link: e.link, rank, secundaria, essencia: true, pool: 'anima' })
+    const { nivel, semSlot } = atribuiMagia(['anima'], secundaria, rank, reg?.nivel)
+    cardDe(nivel).gastos.magias.push({
+      escola,
+      link: e.link,
+      rank,
+      secundaria,
+      essencia: true,
+      pool: 'anima',
+      ...(semSlot ? { semSlot } : {}),
+    })
   }
   // A linha salva da essência existe em TODOS os snapshots (gasto de slot
   // não tem nível no FM), então as magias que ela concede apareciam no N1:
@@ -1108,7 +1140,7 @@ export async function buildLevelTimeline(
       card.gastos.pericias.push({ nome: r.alvo, rank: r.rank, fonte: 'Slot', planejado: true })
     } else if (r.tipo === 'magia' && r.rank) {
       const prefs = poolsDoGasto(r.alvo, ehRegistroEssencia(r) ? null : (r.contexto ?? ''), ehEssencial)
-      const { pool } = atribuiMagia(prefs, !!r.sec, r.rank, r.nivel)
+      const { pool } = atribuiMagia(prefs, !!r.sec, r.rank, r.nivel, ehAnimaAvulsa(r.alvo, r.contexto))
       card.gastos.magias.push({
         pool,
         escola: r.contexto ?? '',
@@ -1272,6 +1304,15 @@ export async function buildLevelTimeline(
           },
         },
         slots,
+        semSlot: Object.fromEntries(
+          cards
+            .filter((c) => c.nivel < card.nivel)
+            .flatMap((c) =>
+              c.gastos.magias
+                .filter((g) => g.essencia && g.semSlot && g.secundaria === sec)
+                .map((g) => [wlBase(g.link), c.nivel] as const),
+            ),
+        ),
       })
     }
   }

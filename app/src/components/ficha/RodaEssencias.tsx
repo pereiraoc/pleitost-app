@@ -42,8 +42,16 @@ export type RankSlot = Tier | 'U'
 export type SlotsCirculo = Record<RankSlot, { total: number; usados: number }>
 
 const TIERS: Tier[] = ['A', 'E', 'M']
-const R: Record<Tier, number> = { A: 150, E: 207, M: 254 }
-const NO_R: Record<Tier, number> = { A: 25, E: 11, M: 15 }
+// Proporções do desenho original (rascunho "Roda das Essências", Tier 3): a
+// Mestre é uma bola do tamanho da Adepta, com o nome dentro; entre ela e as
+// Experientes vai o colchete com o "+".
+const R: Record<Tier, number> = { A: 150, E: 207, M: 281 }
+const NO_R: Record<Tier, number> = { A: 25, E: 11, M: 25 }
+/** Raio do colchete que junta as duas Experientes, e o do "+" sobre ele. */
+const R_COLCHETE = 232
+const R_MAIS = 7
+/** Mestre universal: nó pequeno colado no centro. */
+const NO_R_UNIVERSAL_M = 15
 const R_MARCA = 86
 const R_CENTRO = 34
 
@@ -79,6 +87,7 @@ export function RodaEssencias({
   fmSalvo,
   slots,
   menor,
+  semSlot,
   edit,
   onAdd,
   onRemover,
@@ -94,6 +103,9 @@ export function RodaEssencias({
   slots: SlotsCirculo
   /** Linha MENOR (Treinamento de Animista, Magias Secundárias). */
   menor?: boolean
+  /** PLANEJAMENTO: essências gravadas num nível anterior sem slot que as
+   *  pague (nota → nível) — o slot livre daqui pode pagá-las. */
+  semSlot?: Record<string, number>
   edit: boolean
   /** Compra a essência `alvo` com um slot do rank. */
   onAdd: (alvo: string, slot: RankSlot) => void
@@ -122,6 +134,7 @@ export function RodaEssencias({
       fmSalvo={fmSalvo}
       slots={slots}
       menor={!!menor}
+      semSlot={semSlot}
       edit={edit}
       onAdd={onAdd}
       onRemover={onRemover}
@@ -143,6 +156,7 @@ function Roda({
   fmSalvo,
   slots,
   menor,
+  semSlot,
   edit,
   onAdd,
   onRemover,
@@ -160,6 +174,7 @@ function Roda({
   fmSalvo: Record<string, unknown>
   slots: SlotsCirculo
   menor: boolean
+  semSlot?: Record<string, number>
   edit: boolean
   onAdd: (alvo: string, slot: RankSlot) => void
   onRemover: (alvo: string) => void
@@ -285,10 +300,15 @@ function Roda({
     M: !menor && (slots.M.total > 0 || tem.M.size > 0 || temComposta.size > 0),
   }
 
+  /** Nível anterior onde a essência está gravada sem slot, quando o slot
+   *  livre daqui pode pagá-la (a inválida não: essa só se desfaz). */
+  const pagavel = (base: string, t: Tier): number | undefined =>
+    !invalida(base, t) && livres(slotDo(base, t)) > 0 ? semSlot?.[alvoDe(base, t)] : undefined
   /** Estado FINAL do nó: "livre" sem slot livre do rank vira "semVaga"; nota
    *  inexistente (Destruição Menor) fica fechada. */
   const st = (base: string, t: Tier): EstadoNo | 'semVaga' => {
     if (consulta) return existe(alvoDe(base, t)) ? 'tem' : 'fechado'
+    if (pagavel(base, t) !== undefined) return 'livre'
     const s = (t === 'M' && composta.has(base) ? estadoM[base] : estado.no[t][base]) ?? 'fechado'
     if (s === 'livre' && !existe(alvoDe(base, t))) return 'fechado'
     if (s === 'livre' && livres(slotDo(base, t)) <= 0) return 'semVaga'
@@ -304,7 +324,12 @@ function Roda({
       return concedida(base, t) && f ? `${nome} — concedida por ${reskinName(f.target)}` : `${nome} — escolhida`
     }
     if (s === 'oposto') return elementos ? `${nome} — fora dos elementos do círculo` : `${nome} — elemento oposto à ${reskinText('sintonia')}`
-    if (s === 'livre') return `${nome} — disponível`
+    if (s === 'livre') {
+      const nivel = pagavel(base, t)
+      return nivel === undefined
+        ? `${nome} — disponível`
+        : `${nome} — gravada no Nível ${nivel}, que não tem slot pra ela: toque pra usar o slot deste nível`
+    }
     if (s === 'semVaga')
       return slotDo(base, t) === 'U' ? `${nome} — sem slot Universal livre` : `${nome} — sem slot ${SUFIXO_TIER[t]} livre`
     if (!existe(alvoDe(base, t))) return `${nome} — ainda sem nota na vault`
@@ -340,7 +365,10 @@ function Roda({
     const s = st(base, t)
     if (!edit) return abrirNota(base, t)
     if (s === 'livre') onAdd(alvoDe(base, t), slotDo(base, t))
-    else if (s === 'tem' && removivel(base, t)) onRemover(alvoDe(base, t))
+    // a INVÁLIDA comprada com slot se desfaz de qualquer nível do
+    // Planejamento, não só no card onde foi gravada (é o que o aviso manda)
+    else if (s === 'tem' && (removivel(base, t) || (invalida(base, t) && fonteDe.get(alvoDe(base, t))?.kind === 'Slot')))
+      onRemover(alvoDe(base, t))
     else abrirNota(base, t)
   }
   const tecla = (base: string, t: Tier) => (e: KeyboardEvent) => {
@@ -353,7 +381,7 @@ function Roda({
   const n = roda.ordem.length
   const ang = (i: number) => -90 + (360 / n) * i
   const corDe = (base: string) => ELEMENTO_COR[roda.elemento[base] ?? 'Universal'] ?? ELEMENTO_COR.Universal!
-  const rMax = visivel.M ? R.M + NO_R.M + 24 : visivel.E ? R.E + NO_R.E + 14 : R.A + NO_R.A + 14
+  const rMax = visivel.M ? R.M + NO_R.M + 14 : visivel.E ? R.E + NO_R.E + 14 : R.A + NO_R.A + 14
   const vb = rMax + 6
 
   /** Arco do anel entre dois nós vizinhos, aparado pelo raio dos nós. */
@@ -371,22 +399,23 @@ function Roda({
     return `M${p[0]!.x},${p[0]!.y} L${p[1]!.x},${p[1]!.y} A${r1},${r1} 0 0 1 ${p[2]!.x},${p[2]!.y} L${p[3]!.x},${p[3]!.y} A${r0},${r0} 0 0 0 ${p[0]!.x},${p[0]!.y} Z`
   }
 
-  const no = (base: string, t: Tier, x: number, y: number, rotulo: boolean, preenchimento?: string) => {
+  const no = (base: string, t: Tier, x: number, y: number, rotulo: boolean, preenchimento?: string, raio?: number) => {
     const s = st(base, t)
     const cor = composta.has(base) ? corDe(composta.get(base)!.a) : corDe(base)
-    const r = NO_R[t]
+    const r = raio ?? NO_R[t]
     const pura = roda.puras.has(base)
     const solta = s === 'tem' && !!invalida(base, t)
     const ativo = edit && (s === 'livre' || s === 'tem')
     const emFoco = foco?.base === base && foco.tier === t
     const fill = s === 'tem' ? (preenchimento ?? cor) : 'var(--panel2)'
-    const stroke = s === 'tem' ? (solta ? 'var(--red)' : cor) : s === 'livre' ? cor : 'var(--line2)'
+    const stroke = s === 'tem' ? (solta ? 'var(--red)' : (preenchimento ?? cor)) : s === 'livre' ? (preenchimento ?? cor) : 'var(--line2)'
     const opac = s === 'fechado' || s === 'semVaga' ? 0.42 : s === 'oposto' ? 0.28 : 1
     return (
       <g
         key={`${t}-${base}`}
         data-roda-no={`${t}:${base}`}
         data-roda-estado={s}
+        data-roda-mestre={composta.has(base) ? 'composta' : undefined}
         role="button"
         tabIndex={0}
         aria-label={motivo(base, t)}
@@ -409,6 +438,7 @@ function Roda({
           <circle cx={x} cy={y} r={r + 4} fill="none" stroke={s === 'tem' ? cor : 'var(--line2)'} strokeWidth={1.2} />
         ) : null}
         <circle
+          data-roda-disco=""
           cx={x}
           cy={y}
           r={r}
@@ -580,8 +610,8 @@ function Roda({
         {metade('destruicao', destr)}
         {metade('criacao', criac)}
         {/* Mestre universal (Avatar): nó pequeno do lado de cada metade */}
-        {visivel.M && criac ? no(criac, 'M', pt(RC + 18, 45).x, pt(RC + 18, 45).y, false) : null}
-        {visivel.M && destr ? no(destr, 'M', pt(RC + 18, -135).x, pt(RC + 18, -135).y, false) : null}
+        {visivel.M && criac ? no(criac, 'M', pt(RC + 18, 45).x, pt(RC + 18, 45).y, false, undefined, NO_R_UNIVERSAL_M) : null}
+        {visivel.M && destr ? no(destr, 'M', pt(RC + 18, -135).x, pt(RC + 18, -135).y, false, undefined, NO_R_UNIVERSAL_M) : null}
       </g>
     )
   }
@@ -670,7 +700,7 @@ function Roda({
       <svg
         viewBox={`${-vb} ${-vb} ${vb * 2} ${vb * 2}`}
         width="100%"
-        style={{ maxWidth: consulta ? 700 : 520, alignSelf: 'center', display: 'block', overflow: 'visible' }}
+        style={{ maxWidth: consulta ? 760 : visivel.M ? 580 : 520, alignSelf: 'center', display: 'block', overflow: 'visible' }}
         role="group"
         aria-label={reskinText('Círculo das Essências')}
       >
@@ -824,83 +854,62 @@ function Roda({
               .map((b) => {
                 const i = roda.ordem.indexOf(b)
                 const p = pt(R.M, ang(i))
-                // um pouco mais pra fora que o das compostas: a marca "!" da
-                // inválida fica no canto do nó
-                const lb = pt(R.M + NO_R.M + 17, ang(i))
-                return (
-                  <g key={`m1-${b}`}>
-                    {no(b, 'M', p.x, p.y, false)}
-                    <text
-                      x={lb.x}
-                      y={lb.y}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      style={{
-                        fontFamily: 'var(--mono)',
-                        fontSize: 7.2,
-                        fontWeight: 700,
-                        letterSpacing: '.05em',
-                        textTransform: 'uppercase',
-                        fill: 'var(--red)',
-                        pointerEvents: 'none',
-                      }}
-                    >
-                      {nomeCurto(b)}
-                    </text>
-                  </g>
-                )
+                return no(b, 'M', p.x, p.y, true)
               })
           : null}
-        {/* anel MESTRE: cada composta na fatia entre as duas vizinhas, ligada
-            às duas Experientes (o "colchete" do diagrama) */}
+        {/* anel MESTRE: cada composta na fatia entre as duas vizinhas; o
+            colchete junta as duas Experientes e do "+" sai a seta até ela */}
         {visivel.M
           ? compostas.map((c) => {
               const ia = roda.ordem.indexOf(c.a)
               const ib = roda.ordem.indexOf(c.b)
-              const meio = (ib === (ia + 1) % n ? ia : ib) + 0.5
-              const p = pt(R.M, ang(meio))
-              const ea = pt(R.E + NO_R.E + 1, ang(ia))
-              const eb = pt(R.E + NO_R.E + 1, ang(ib))
-              const s = st(c.nome, 'M')
-              const lb = pt(R.M + NO_R.M + 11, ang(meio))
+              // i = a primeira das duas no sentido do ciclo
+              const i = ib === (ia + 1) % n ? ia : ib
+              const pri = roda.ordem[i]!
+              const seg = roda.ordem[(i + 1) % n]!
+              const meio = ang(i + 0.5)
+              const p = pt(R.M, meio)
+              const mais = pt(R_COLCHETE, meio)
+              const aceso = tem.E.has(pri) && tem.E.has(seg)
+              // meio a meio na tangente: cada cor do lado da sua Experiente
+              const g0 = pt(NO_R.M, meio - 90)
+              const meiaCor = (id: string, em: { x: number; y: number }) => (
+                <linearGradient id={id} gradientUnits="userSpaceOnUse" x1={em.x + g0.x} y1={em.y + g0.y} x2={em.x - g0.x} y2={em.y - g0.y}>
+                  <stop offset="0.5" stopColor={corDe(pri)} />
+                  <stop offset="0.5" stopColor={corDe(seg)} />
+                </linearGradient>
+              )
+              const idNo = `${uid}-m-${i}`
+              const idMais = `${uid}-mais-${i}`
+              const xy = (r: number, graus: number) => {
+                const q = pt(r, graus)
+                return `${q.x.toFixed(1)},${q.y.toFixed(1)}`
+              }
+              // colchete: sai de cada Experiente e corre no arco entre as duas
+              const e = R.E + NO_R.E + 2
+              const colchete = `M${xy(e, ang(i))} L${xy(R_COLCHETE, ang(i) + 2.5)} A${R_COLCHETE},${R_COLCHETE} 0 0 1 ${xy(R_COLCHETE, ang(i + 1) - 2.5)} L${xy(e, ang(i + 1))}`
+              // seta reta do "+" até a composta
+              const ponta = R.M - NO_R.M - 4
+              const seta = `M${xy(R_COLCHETE + R_MAIS + 1, meio)} L${xy(ponta, meio)} M${xy(ponta - 5, meio - 1)} L${xy(ponta, meio)} L${xy(ponta - 5, meio + 1)}`
+              const corSeta = aceso ? 'var(--text)' : 'var(--line2)'
               return (
                 <g key={`m-${c.nome}`}>
                   <defs>
-                    <linearGradient id={`mg-${ia}-${ib}`} gradientUnits="userSpaceOnUse" x1={ea.x} y1={ea.y} x2={eb.x} y2={eb.y}>
-                      <stop offset="0" stopColor={corDe(c.a)} />
-                      <stop offset="1" stopColor={corDe(c.b)} />
-                    </linearGradient>
+                    {meiaCor(idNo, p)}
+                    {meiaCor(idMais, mais)}
                   </defs>
-                  {[ea, eb].map((e, k) => (
-                    <line
-                      key={k}
-                      x1={e.x}
-                      y1={e.y}
-                      x2={p.x}
-                      y2={p.y}
-                      stroke={tem.E.has(k === 0 ? c.a : c.b) ? corDe(k === 0 ? c.a : c.b) : 'var(--line)'}
-                      strokeWidth={tem.E.has(k === 0 ? c.a : c.b) ? 1.8 : 0.9}
+                  <g data-roda-colchete={c.nome} data-roda-aceso={aceso ? '' : undefined} style={{ pointerEvents: 'none' }}>
+                    <path d={colchete} fill="none" stroke={aceso ? `url(#${idMais})` : 'var(--line2)'} strokeWidth={aceso ? 2 : 1} strokeLinejoin="round" />
+                    <path d={seta} fill="none" stroke={corSeta} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
+                    <circle cx={mais.x} cy={mais.y} r={R_MAIS} fill={aceso ? `url(#${idMais})` : 'var(--panel2)'} stroke={corSeta} strokeWidth={1} />
+                    <path
+                      d={`M${mais.x - 3.4},${mais.y} H${mais.x + 3.4} M${mais.x},${mais.y - 3.4} V${mais.y + 3.4}`}
+                      stroke={aceso ? '#fff' : 'var(--muted)'}
+                      strokeWidth={1.6}
+                      strokeLinecap="round"
                     />
-                  ))}
-                  {no(c.nome, 'M', p.x, p.y, false, `url(#mg-${ia}-${ib})`)}
-                  <text
-                    x={lb.x}
-                    y={lb.y}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    style={{
-                      fontFamily: 'var(--mono)',
-                      fontSize: 7.2,
-                      fontWeight: 700,
-                      letterSpacing: '.05em',
-                      textTransform: 'uppercase',
-                      fill: s === 'tem' ? 'var(--text)' : 'var(--muted)',
-                      opacity: s === 'fechado' || s === 'semVaga' ? 0.55 : 1,
-                      pointerEvents: 'none',
-                    }}
-                  >
-                    {nomeCurto(c.nome)}
-                  </text>
+                  </g>
+                  {no(c.nome, 'M', p.x, p.y, true, `url(#${idNo})`)}
                 </g>
               )
             })
