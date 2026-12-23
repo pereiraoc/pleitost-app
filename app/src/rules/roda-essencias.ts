@@ -136,7 +136,7 @@ export interface EstadoRoda {
  *  pros dois lados. Nunca no elemento oposto (Animista) nem fora dos dois
  *  elementos do círculo (Druida). Universais (Criação, Destruição) a qualquer
  *  momento. A da Essência Invertida é exceção isolada: não é oposta e não abre
- *  caminho. */
+ *  caminho, e não tem forma Experiente. */
 export function estadoRoda(input: {
   roda: RodaDef
   sintonia: string | null
@@ -204,7 +204,7 @@ export function estadoRoda(input: {
 
   // Experiente: caminho próprio. A primeira é do elemento da sintonia; as
   // seguintes, vizinhas de uma Experiente que já tem — sempre com a Adepta.
-  // A Invertida segue isolada (Experiente dela só exige a Adepta).
+  // A Invertida não tem Experiente: a técnica só dá as formas Básica e Adepta.
   const cicloE = [...tem.E].filter((b) => roda.ordem.includes(b) && !invertidas.has(b))
   const univE = [...tem.E].filter((b) => roda.universais.includes(b))
   const daSintonia = (b: string) => !sintonia || roda.elemento[b] === sintonia
@@ -219,7 +219,7 @@ export function estadoRoda(input: {
   for (const b of todas) {
     if (tem.E.has(b)) no.E[b] = 'tem'
     else if (!tem.A.has(b)) no.E[b] = 'fechado'
-    else if (invertidas.has(b)) no.E[b] = 'livre'
+    else if (invertidas.has(b)) no.E[b] = 'fechado'
     else if (roda.universais.includes(b)) no.E[b] = cicloE.length > 0 ? 'livre' : 'fechado'
     else no.E[b] = alcanceE.has(b) ? 'livre' : 'fechado'
   }
@@ -280,6 +280,7 @@ export function estadoRoda(input: {
   }
   for (const b of tem.E) {
     if (!tem.A.has(b)) invalidas.set(`E:${b}`, 'sem a Adepta')
+    else if (invertidas.has(b)) invalidas.set(`E:${b}`, 'a Essência Invertida só dá as formas Básica e Adepta')
     else if (cicloE.includes(b) && !ligadasE.has(b))
       invalidas.set(`E:${b}`, 'fora do caminho das Experientes (a primeira é do elemento da sintonia)')
   }

@@ -342,6 +342,7 @@ function Roda({
       const c = composta.get(base)!
       return `${nome} — precisa de ${reskinName(c.a)} e ${reskinName(c.b)} Experientes; a primeira Mestre toca a ${reskinText('sintonia')}`
     }
+    if (t === 'E' && invertidas.has(base)) return `${nome} — a ${reskinName('Essência Invertida')} só dá as formas Básica e Adepta`
     if (t === 'E' && tem.A.has(base)) {
       if (tem.E.size === 0) return `${nome} — a primeira Experiente é do elemento da ${reskinText('sintonia')}`
       return `${nome} — precisa de uma vizinha Experiente no ciclo`

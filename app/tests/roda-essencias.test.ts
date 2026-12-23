@@ -244,6 +244,21 @@ describe('Essência Invertida', () => {
     // isolada: não abre caminho no elemento oposto
     expect(s.no.A[E('Congelante')]).toBe('oposto')
   })
+  // Nota da técnica: "você pode conjurar a forma Básica e Adepta desta essência"
+  it('não dá acesso à Experiente: nunca se oferece, e quem tem fica inválida', () => {
+    const invertidas = new Set([E('Hidratante')])
+    const s = estadoRoda({ roda, sintonia: 'Fogo', tem: tem(['Flamejante', 'Hidratante'], ['Flamejante']), invertidas })
+    expect(s.no.E[E('Hidratante')]).toBe('fechado')
+    const ja = estadoRoda({
+      roda,
+      sintonia: 'Fogo',
+      tem: tem(['Flamejante', 'Hidratante'], ['Flamejante', 'Hidratante']),
+      invertidas,
+    })
+    expect(ja.no.E[E('Hidratante')]).toBe('tem')
+    expect(ja.invalidas.get(`E:${E('Hidratante')}`)).toMatch(/Básica e Adepta/)
+    expect(ja.invalidas.size).toBe(1)
+  })
 })
 
 describe('Essência Universal (técnica, slot U) e a parte interna da Roda', () => {
