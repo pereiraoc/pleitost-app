@@ -11,6 +11,7 @@
 // A chave é a classe CANÔNICA do wikilink (o FM do herói guarda o nome
 // canônico; o nome do mundo é reskin), então o lookup nunca depende do rótulo.
 import { scanHeadings } from '../aventura/markdown-sections'
+import { lerAlvos, lerDinheiro, type MesaDoMes } from './peca-do-mes'
 
 export interface DegrauRegalia {
   nivel: number
@@ -34,6 +35,9 @@ export interface DegrauRegalia {
   paga: string | null
   /** `*Renda:*` em moeda do mundo — o que cai no bolso ao abrir o mês. */
   renda: number
+  /** `*Item do mês:*`, `*Consumível do mês:*` e `*Dinheiro do mês:*` — as três
+   *  opções que o mês oferece, das quais o herói fica com uma. */
+  doMes?: MesaDoMes
 }
 
 export interface RegaliaDeClasse {
@@ -55,13 +59,16 @@ const DEGRAU = /^-\s+\*\*nv\s*(\d+)\s*([^:*]*):\*\*\s*(.+)$/i
  *  próximo campo conhecido ou o fim da linha. O lookahead só reconhece esta
  *  lista de propósito: a nota usa `**Negrito:**` na prosa, e um lookahead
  *  solto truncaria o texto no primeiro deles. */
-const ROTULOS = ['Preço', 'Concede', 'Larga', 'Paga', 'Renda'] as const
+const ROTULOS = ['Preço', 'Concede', 'Larga', 'Paga', 'Renda', 'Item do mês', 'Consumível do mês', 'Dinheiro do mês'] as const
 const campoRe = (r: string) => new RegExp(`\\*${r}:\\*\\s*(.+?)(?=\\s\\*(?:${ROTULOS.join('|')}):\\*|$)`)
 const PRECO = campoRe('Preço')
 const CONCEDE = campoRe('Concede')
 const LARGA = campoRe('Larga')
 const PAGA = campoRe('Paga')
 const RENDA = campoRe('Renda')
+const ITEM_DO_MES = campoRe('Item do mês')
+const CONSUMIVEL_DO_MES = campoRe('Consumível do mês')
+const DINHEIRO_DO_MES = campoRe('Dinheiro do mês')
 
 /** Alvo de um wikilink (`[[Caçador|Executivo]]` → `Caçador`); texto cru passa.
  *  A tabela escapa o pipe (`[[Caçador\|Executivo]]`), e a barra tem que sair. */
@@ -122,8 +129,11 @@ export function parseRegalias(body: string): Map<string, RegaliaDeClasse> {
       const lg = LARGA.exec(resto)
       const pg = PAGA.exec(resto)
       const rd = RENDA.exec(resto)
+      const im = ITEM_DO_MES.exec(resto)
+      const cm = CONSUMIVEL_DO_MES.exec(resto)
+      const dm = DINHEIRO_DO_MES.exec(resto)
       // o texto vai até o PRIMEIRO campo declarado, seja ele qual for
-      const corte = [p, c, lg, pg, rd].reduce((menor, m) => (m && m.index < menor ? m.index : menor), resto.length)
+      const corte = [p, c, lg, pg, rd, im, cm, dm].reduce((menor, m) => (m && m.index < menor ? m.index : menor), resto.length)
       degraus.push({
         nivel: Number(d[1]),
         titulo: (d[2] ?? '').replace(/^[·:\-\s]+/, '').replace(/^\(|\)$/g, '').trim() || null,
@@ -133,6 +143,9 @@ export function parseRegalias(body: string): Map<string, RegaliaDeClasse> {
         larga: lg ? listaDeLinks(lg[1]!) : [],
         paga: pg ? pg[1]!.trim().replace(/\.$/, '') : null,
         renda: rd ? precoInteiro(rd[1]!) : 0,
+        ...(im || cm || dm
+          ? { doMes: { item: lerAlvos(im?.[1] ?? ''), consumivel: lerAlvos(cm?.[1] ?? ''), dinheiro: lerDinheiro(dm?.[1] ?? '') } }
+          : {}),
       })
     }
     if (!degraus.length) return

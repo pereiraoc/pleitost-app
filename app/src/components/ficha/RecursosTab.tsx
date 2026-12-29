@@ -21,6 +21,8 @@ import { formatValorMoeda, moedaFator } from '../../data/moeda'
 import { DetailLink } from '../DetailLink'
 import { RecursoCardStyle, RecursoFaixa, RecursoThumb } from './RecursoThumb'
 import { RegaliaBloco, useRegaliaDaClasse } from './RegaliaDeClasse'
+import { PecaDoMes } from './PecaDoMes'
+import { mesaDoNivel } from '../../recursos/peca-do-mes'
 import { concessoesDaRegalia } from '../../recursos/concessoes'
 import { ClasseSocialBanner, useRetratoSocial } from './ClasseSocial'
 import { TipProvider } from './tooltips'
@@ -101,7 +103,7 @@ function Radio({ marcado }: { marcado: boolean }) {
     />
   )
 }
-function Botao({ children, onClick, disabled, title, tom = 'accent' }: { children: ReactNode; onClick: () => void; disabled?: boolean; title?: string; tom?: 'accent' | 'muted' }) {
+export function Botao({ children, onClick, disabled, title, tom = 'accent' }: { children: ReactNode; onClick: () => void; disabled?: boolean; title?: string; tom?: 'accent' | 'muted' }) {
   const cor = tom === 'accent' ? 'var(--accent)' : 'var(--muted)'
   return (
     <button
@@ -179,7 +181,7 @@ export function RecursosTab({ doc }: { doc: VaultDoc }) {
   return <RecursosCorpo doc={doc} cfg={cfg} />
 }
 
-type Aplicar = (res: Resultado | null, msg: string, falha?: string) => void
+export type Aplicar = (res: Resultado | null, msg: string, falha?: string) => void
 
 function RecursosCorpo({ doc, cfg }: { doc: VaultDoc; cfg: RecursosCfg }) {
   const model = useHeroModel(doc, 'recursos')
@@ -204,6 +206,7 @@ function RecursosCorpo({ doc, cfg }: { doc: VaultDoc; cfg: RecursosCfg }) {
   // O que a CLASSE do herói ganha de terceiro (nota `recursos.regalias`): fica
   // no topo do custo de vida porque é o que explica um eixo pago por outro.
   const regalia = regaliaDoc
+  const mesa = useMemo(() => mesaDoNivel(regaliaDoc?.regalia ?? null, num(fm['Nível'])), [regaliaDoc, fm])
   // O RETRATO do mês (classe social A–E): padrão de vida + posse + equipamento
   // + dinheiro, com o piso/teto da profissão (pedido 2026-09-12).
   const retrato = useRetratoSocial(fm, cfg, custo, estado)
@@ -277,7 +280,7 @@ function RecursosCorpo({ doc, cfg }: { doc: VaultDoc; cfg: RecursosCfg }) {
               'Saldo insuficiente pra abrir o mês — cai de classe no eixo que não fecha.',
             )
           }
-          disabled={custo.total <= 0 && custo.renda <= 0}
+          disabled={custo.total <= 0 && custo.renda <= 0 && !mesa}
           title={
             custo.renda > 0
               ? `Paga adiantado ${formatValorMoeda(custo.ouro * fator)} (planos, manutenção e parcela das dívidas) e recebe ${formatValorMoeda(custo.renda)} de renda da regalia`
@@ -307,6 +310,8 @@ function RecursosCorpo({ doc, cfg }: { doc: VaultDoc; cfg: RecursosCfg }) {
           ) : null}
         </span>
       </div>
+
+      {mesa ? <PecaDoMes key={estado.mes} mesa={mesa} heroi={doc.id} fm={fm} estado={estado} saldo={saldo} fator={fator} aplicar={aplicar} /> : null}
 
       {regalia ? (
         <details data-secao="regalia" style={{ ...BOX, padding: 0 }}>

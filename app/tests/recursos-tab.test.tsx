@@ -5,7 +5,7 @@
 // POSSE com a manutenção da nota; total do mês + fechar o mês no topo. Sem
 // "ouro", sem número de classe, sem estoque, sem saldo de TRI. Dataset REAL
 // da POA como oráculo (pula se ausente).
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import fs from 'node:fs'
@@ -99,6 +99,47 @@ describe('gate da aba RECURSOS', () => {
     setActiveContexto(def)
     expect(abaFichaVisivel('Heroi', 'recursos')).toBe(true)
     expect(abaFichaVisivel('CompanheiroAnimal', 'recursos')).toBe(false)
+  })
+})
+
+describe('o que o mês trouxe (regalia do Mago)', () => {
+  const secao = () => document.querySelector('[data-secao="peca-do-mes"]') as HTMLElement
+  const opcoes = () => [...secao().querySelectorAll('[data-opcao]')].map((o) => o.getAttribute('data-opcao'))
+
+  it('mostra as três, fica com uma, o dinheiro entra no saldo e desfazer volta', async () => {
+    if (!temDataset) return
+    setActiveContexto(def)
+    writeHeroEdit(CARLOS_ID, 'fm', 'Classe', '[[Mago]]', { channel: 'imediato', origem: 'test' })
+    writeHeroEdit(CARLOS_ID, 'fm', 'Nível', 1, { channel: 'imediato', origem: 'test' })
+    writeHeroEdit(CARLOS_ID, 'fm', 'Inventario.Ouro', 50, { channel: 'imediato', origem: 'test' })
+    montar()
+    await screen.findByText('Fica com um dos três.', {}, { timeout: 15000 })
+    await vi.waitFor(() => expect(opcoes()).toEqual(['item', 'consumivel', 'dinheiro']))
+    expect(within(secao()).getByText('Cz$ 1.000')).toBeTruthy()
+    fireEvent.click(within(secao().querySelector('[data-opcao="dinheiro"]') as HTMLElement).getByRole('button'))
+    expect(opcoes()).toEqual([])
+    expect(screen.getAllByText('Cz$ 51.000').length).toBeGreaterThan(0)
+    fireEvent.click(within(secao()).getByText('Desfazer'))
+    expect(opcoes()).toHaveLength(3)
+    expect(screen.getAllByText('Cz$ 50.000').length).toBeGreaterThan(0)
+    fireEvent.click(within(secao().querySelector('[data-opcao="item"]') as HTMLElement).getByRole('button'))
+    const dado = vi.spyOn(Math, 'random')
+    dado.mockReturnValue(0.5)
+    fireEvent.click(within(secao()).getByText(/Amanheceu/))
+    expect(secao().querySelector('[data-rolagem]')!.textContent).toMatch(/1d6 deu 4\. Aguentou/)
+    dado.mockReturnValue(0)
+    fireEvent.click(within(secao()).getByText(/^Usei/))
+    dado.mockRestore()
+    expect(within(secao()).getByText('ACABOU')).toBeTruthy()
+    expect(within(secao()).queryByRole('button')).toBeNull()
+  })
+
+  it('classe sem peça do mês não ganha a seção', async () => {
+    if (!temDataset) return
+    setActiveContexto(def)
+    montar()
+    await screen.findAllByRole('radio', {}, { timeout: 15000 })
+    expect(secao()).toBeNull()
   })
 })
 

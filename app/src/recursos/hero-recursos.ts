@@ -18,6 +18,7 @@
 // sobre o saldo mais um décimo do principal, amortização livre. Regra em
 // `Custo de Vida` na vault — nada aqui é número inventado.
 import { rngDe } from './ofertas'
+import { lerEscolhaSalva, type EscolhaDoMes } from './peca-do-mes'
 import type { Papel, Recurso, RecursosCfg } from './types'
 
 export const RECURSOS_FM = 'Recursos_do_Mundo'
@@ -75,6 +76,8 @@ export interface RecursosDoHeroi {
   dividas: Divida[]
   /** Meses já abertos — conta o calendário e semeia o d6 de pane. */
   mes: number
+  /** Qual das três opções do mês o herói levou (regalia com `*Item do mês:*`). */
+  doMes?: EscolhaDoMes
 }
 
 export const RECURSOS_VAZIO: RecursosDoHeroi = {
@@ -137,12 +140,14 @@ export function recursosDoFm(fm: Record<string, unknown>): RecursosDoHeroi {
         })
         .filter((v): v is Divida => v !== null)
     : []
+  const doMes = lerEscolhaSalva(r.doMes)
   return {
     estilos: { transporte: str(est.transporte), moradia: str(est.moradia), alimentacao: str(est.alimentacao) },
     pagoPor,
     itens,
     dividas,
     mes: Math.max(0, Math.round(num(r.mes))),
+    ...(doMes ? { doMes } : {}),
   }
 }
 
