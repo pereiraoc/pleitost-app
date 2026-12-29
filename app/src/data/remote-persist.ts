@@ -142,7 +142,11 @@ export function __setUserStateOpsForTests(ops: UserStateOps | null): void {
 /** Callback padrão: um reload deixa os stores re-hidratarem do localStorage
  *  quando o merge trouxe chaves novas da conta. */
 function defaultReload(added: string[]): void {
-  if (added.length) window.location.reload()
+  if (added.length) recarregar()
+}
+let recarregar = () => window.location.reload()
+export function __setRecarregarForTests(fn: () => void): void {
+  recarregar = fn
 }
 
 /** Liga o espelho por conta quando o usuário loga (auth-state chama). Hidrata
@@ -151,11 +155,37 @@ function defaultReload(added: string[]): void {
 export async function connectUserStateSync(
   userId: string | null,
   onHydrated: (addedKeys: string[]) => void = defaultReload,
+  aplicada?: () => void,
 ): Promise<void> {
-  if (userId === sbUserId) return
+  if (userId === sbUserId) return primeiraLeitura
   sbUserId = userId
-  if (!userId) return
-  await pullAndBootstrap(userId, onHydrated)
+  primeiraLeitura = userId ? pullAndBootstrap(userId, onHydrated, aplicada) : Promise.resolve()
+  await primeiraLeitura
+}
+/** A leitura da conta em curso: quem chama de novo com o mesmo usuário espera a mesma. */
+let primeiraLeitura: Promise<void> = Promise.resolve()
+
+/** Boot: traz a conta ANTES de o app aparecer, pra ele abrir já com os dados
+ *  novos em vez de abrir, receber e recarregar. Passou de `esperaMs` (rede
+ *  ruim) = abre com o que tem, e o que chegar depois ainda recarrega. */
+export async function contaAntesDoApp(userId: string, esperaMs = 3000): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    void connectUserStateSync(userId)
+    return
+  }
+  await new Promise<void>((abrir) => {
+    let tarde = false
+    const relogio = setTimeout(() => {
+      tarde = true
+      abrir()
+    }, esperaMs)
+    // os dados já estão no aparelho: abre sem esperar a subida do que é daqui
+    const pronta = () => {
+      clearTimeout(relogio)
+      abrir()
+    }
+    void connectUserStateSync(userId, (added) => tarde && defaultReload(added), pronta).finally(pronta)
+  })
 }
 
 /** Re-hidrata a conta pro usuário JÁ logado (#448): o user_state só puxava no
@@ -175,6 +205,8 @@ export async function resyncUserState(
 async function pullAndBootstrap(
   userId: string,
   onHydrated: (addedKeys: string[]) => void,
+  /** Chamada quando o que veio da conta já está gravado no aparelho. */
+  aplicada?: () => void,
 ): Promise<void> {
   const ops = userOps ?? defaultUserOps()
   if (!ops) return
@@ -206,6 +238,7 @@ async function pullAndBootstrap(
         added.push(k)
       }
     }
+    aplicada?.()
     // #291: bootstrap empurra SÓ as chaves AUSENTES no servidor (dados locais
     // genuinamente novos deste dispositivo). Antes empurrava TODAS as chaves
     // locais → um dispositivo com dado VELHO sobrescrevia (no login) o dado mais
@@ -390,6 +423,7 @@ export async function initPersistence(): Promise<void> {
 /** SÓ testes: restaura o localStorage original, desfaz o patch e limpa a fila. */
 export function __resetPersistForTests(): void {
   sbUserId = null
+  primeiraLeitura = Promise.resolve()
   userOps = null
   const store = ls()
   if (patched && store) {

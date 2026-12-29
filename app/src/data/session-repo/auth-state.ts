@@ -3,7 +3,7 @@
 // auth — o teste passa {id, nome} direto no SessionRepoProvider).
 import { useSyncExternalStore } from 'react'
 import { supabaseClient, signInWithGitHub } from './supabase'
-import { connectUserStateSync } from '../remote-persist'
+import { connectUserStateSync, contaAntesDoApp } from '../remote-persist'
 import { clearGitHubLogin, setGitHubLogin } from '../github-login'
 
 export interface SessionUser {
@@ -74,8 +74,9 @@ function start() {
         }
       : null
     emit()
-    // #239: logado → espelho por conta (heróis/anotações entre dispositivos)
-    void connectUserStateSync(cache?.id ?? null)
+    // #239: logado → espelho por conta (heróis/anotações entre dispositivos);
+    // no boot quem chama é a sessão local, logo abaixo
+    if (status !== 'loading') void connectUserStateSync(cache?.id ?? null)
   })
   sb.auth.onAuthStateChange((_ev, session) => {
     const u = session?.user
@@ -92,7 +93,8 @@ function start() {
     // processar o retorno do OAuth na URL; SIGNED_OUT cobre logout e refresh
     // token expirado/revogado). Não usa o getUser() acima: offline ele falha
     // e trancaria o PWA de quem já está logado.
-    status = session ? 'signed-in' : 'signed-out'
+    const abrindo = status === 'loading' && !!session
+    if (!abrindo) status = session ? 'signed-in' : 'signed-out'
     // #291: mantém o token do REALTIME em dia. Sem isso, no refresh de token
     // (~1h) o socket segue com o JWT velho e o realtime RLS-gated PARA de
     // entregar eventos no meio da mesa (turno/HP/revelação não chegam). O
@@ -104,7 +106,16 @@ function start() {
       /* versão sem realtime.setAuth: ignora */
     }
     emit()
-    void connectUserStateSync(cache?.id ?? null)
+    if (!abrindo) {
+      void connectUserStateSync(cache?.id ?? null)
+      return
+    }
+    // o app abre depois de a conta chegar; sair no meio da espera vale mais
+    void contaAntesDoApp(session.user.id).finally(() => {
+      if (status !== 'loading') return
+      status = 'signed-in'
+      emit()
+    })
   })
 }
 

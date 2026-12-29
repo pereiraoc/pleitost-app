@@ -8,10 +8,12 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   connectUserStateSync,
+  contaAntesDoApp,
   installPersistMirror,
   resyncUserState,
   __putUserPatchForTests,
   __resetPersistForTests,
+  __setRecarregarForTests,
   __setUserStateOpsForTests,
 } from '../src/data/remote-persist'
 
@@ -241,5 +243,52 @@ describe('espelho por conta (#239)', () => {
     // sobreporiam (maxActive = 2) e um clobberaria o outro.
     await Promise.all([__putUserPatchForTests({ a: '1' }), __putUserPatchForTests({ b: '2' })])
     expect(maxActive).toBe(1)
+  })
+})
+
+describe('abrir o app: uma carga só', () => {
+  const NOVA = { 'pleitost.settings.mestre': 'true' }
+  function lenta(ms: number) {
+    const puts: unknown[] = []
+    __setUserStateOpsForTests({
+      get: () => new Promise((ok) => setTimeout(() => ok({ ...NOVA }), ms)),
+      put: (_u, patch) => new Promise((ok) => setTimeout(() => (puts.push(patch), ok()), 60_000)),
+    })
+    const recargas = vi.fn()
+    __setRecarregarForTests(recargas)
+    return { recargas, puts }
+  }
+
+  it('o que chega antes de abrir já está no aparelho e não recarrega, mesmo com a subida lenta', async () => {
+    const { recargas } = lenta(800)
+    window.localStorage.setItem('pleitost.groupState.meu', '{}')
+    let aberto = false
+    void contaAntesDoApp('u-1').then(() => (aberto = true))
+    await vi.advanceTimersByTimeAsync(700)
+    expect(aberto).toBe(false)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(aberto).toBe(true)
+    expect(window.localStorage.getItem('pleitost.settings.mestre')).toBe('true')
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(recargas).not.toHaveBeenCalled()
+  })
+
+  it('rede ruim: abre em 3 s com o que tem e recarrega uma vez quando a conta chega', async () => {
+    const { recargas } = lenta(5000)
+    let aberto = false
+    void contaAntesDoApp('u-1').then(() => (aberto = true))
+    await vi.advanceTimersByTimeAsync(3100)
+    expect(aberto).toBe(true)
+    expect(recargas).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(recargas).toHaveBeenCalledTimes(1)
+  })
+
+  it('servidor fora: abre na hora', async () => {
+    __setUserStateOpsForTests({ get: () => Promise.reject(new Error('fora')), put: async () => {} })
+    let aberto = false
+    void contaAntesDoApp('u-1').then(() => (aberto = true))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(aberto).toBe(true)
   })
 })
