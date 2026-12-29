@@ -43,7 +43,9 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.2",
+    "jsqr": "^1.4.0",
     "mdast-util-find-and-replace": "^3.0.2",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "react-markdown": "^10.1.0",

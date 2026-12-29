@@ -59,6 +59,7 @@ import { useSessionRepo, useSessionUser } from '../../data/session-repo/provider
 import { addMonsterToInitiative } from '../../data/session-repo/encounter-actions'
 import { parseModificador } from '../../mestre/encounter-compute'
 import { useSessions } from '../../data/session-store'
+import { ExportarQrModal } from './ExportarQrModal'
 import { ImportarModal } from './ImportarModal'
 import { downloadPortable, portableFromDoc, toPortable } from '../../data/hero-transfer'
 import { reskinName, reskinText, reskinUpper } from '../../data/reskin'
@@ -856,8 +857,10 @@ function HeroCard({ entry, doc }: { entry: IndexDocEntry; doc?: VaultDoc }) {
   // 7-9 ouro, 10+ cristal). Sem Nível carregado, fica nas cores do design.
   const tierCor = nivel ? tierBarColor(tierFromLevel(doc?.frontmatter['Nível'])) : null
   const [menuOpen, setMenuOpen] = useState(false)
+  const [qrAberto, setQrAberto] = useState(false)
   // Só herói LOCAL pode ser deletado (os da vault são fonte de verdade).
   const canDelete = isLocalId(entry.id)
+  const fichaDoQr = (canDelete ? getLocalEntity(entry.id)?.frontmatter : undefined) ?? doc?.frontmatter
   const abrir = () => navigate(heroPath(entry.id))
 
   // `div role=button` (não `<button>`) pra permitir o menu (interativo) aninhado.
@@ -937,6 +940,7 @@ function HeroCard({ entry, doc }: { entry: IndexDocEntry; doc?: VaultDoc }) {
               else if (doc) downloadPortable(portableFromDoc(doc, nome))
             },
           },
+          { label: '🔳 Exportar em QR code', onClick: () => setQrAberto(true) },
           // Export #452: ficha A4 pra jogar de papel e caneta — abre a
           // PRÉ-VISUALIZAÇÃO (imprimir/salvar PDF pelo navegador).
           {
@@ -965,6 +969,9 @@ function HeroCard({ entry, doc }: { entry: IndexDocEntry; doc?: VaultDoc }) {
             : []),
         ]}
       />
+      {qrAberto && fichaDoQr ? (
+        <ExportarQrModal nome={nome} frontmatter={fichaDoQr} onClose={() => setQrAberto(false)} />
+      ) : null}
     </div>
   )
 }

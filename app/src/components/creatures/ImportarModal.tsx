@@ -1,10 +1,12 @@
 // IMPORTAR HERÓI / COMPANHEIRO ANIMAL (#205) — modal aberto pelo botão ao
-// lado do criar. Duas fontes:
+// lado do criar. Fontes:
 //   1. ARQUIVO — o .pleitost.json exportado pelo menu "⋮" da lista (formato
 //      de hero-transfer.ts); inválido mostra o erro na tela.
-//   2. COMPÊNDIO — os personagens puxados do Obsidian vivem no compêndio como
+//   2. QR CODE (só herói) — lido pela câmera; cria um personagem NOVO com as
+//      mesmas escolhas (hero-qr.ts).
+//   3. COMPÊNDIO — os personagens puxados do Obsidian vivem no compêndio como
 //      EXEMPLOS; importar cria uma cópia LOCAL editável (vault intocável).
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useState } from 'react'
 import { useCatalog } from '../../data/CatalogContext'
 import { loadDoc } from '../../data/useDoc'
 import type { IndexDocEntry, VaultDoc } from '../../data/types'
@@ -16,7 +18,10 @@ import {
 } from '../../data/hero-transfer'
 import { KIND_INFO, localEntriesOfKind, type LocalKind } from '../../data/local-entities'
 import { nomeSemColisao } from '../../data/local-vault-dupes'
-import { clip } from '../ficha/bits'
+import { criarHeroiDoQr, type HeroiDoQr } from '../../data/hero-qr'
+import { activeWorld } from '../../data/world'
+import { LeitorQr } from './LeitorQr'
+import { fecharStyle, kickerStyle, overlayStyle, panelStyle } from './modal-estilo'
 
 const WIKI = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/
 function plainLabel(value: unknown): string {
@@ -35,37 +40,6 @@ function readFileText(file: File): Promise<string> {
     reader.onerror = () => reject(reader.error ?? new Error('Falha ao ler o arquivo.'))
     reader.readAsText(file)
   })
-}
-
-const overlayStyle: CSSProperties = {
-  position: 'fixed',
-  inset: 0,
-  zIndex: 60,
-  background: 'rgba(0,0,0,.55)',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  padding: 20,
-}
-
-const panelStyle: CSSProperties = {
-  width: 'min(560px, 100%)',
-  maxHeight: '82vh',
-  overflow: 'auto',
-  background: 'var(--panel)',
-  border: '1px solid var(--line)',
-  clipPath: clip(12),
-  padding: '18px 20px',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 14,
-}
-
-const kickerStyle: CSSProperties = {
-  fontFamily: 'var(--mono)',
-  fontSize: 10,
-  letterSpacing: '.16em',
-  color: 'var(--muted)',
 }
 
 export function ImportarModal({
@@ -89,6 +63,7 @@ export function ImportarModal({
 }) {
   const catalog = useCatalog()
   const [erro, setErro] = useState<string | null>(null)
+  const [lendo, setLendo] = useState(false)
   const [docs, setDocs] = useState<Map<string, VaultDoc>>()
   const node = catalog.folderByPath.get(folder)
   const exemplos: IndexDocEntry[] = node ? node.docs.filter((d) => d.basename !== node.name) : []
@@ -135,6 +110,15 @@ export function ImportarModal({
     }
   }
 
+  const importarDoQr = (h: HeroiDoQr) => {
+    setLendo(false)
+    if (h.mundo !== activeWorld()) {
+      setErro('Este herói é de outro mundo. Troque o mundo do app e leia de novo.')
+      return
+    }
+    onImported(criarHeroiDoQr(h, localEntriesOfKind('Heroi').map((e) => e.basename ?? '')))
+  }
+
   const importarExemplo = (entry: IndexDocEntry) => {
     const doc = docs?.get(entry.id)
     if (!doc) return
@@ -154,14 +138,7 @@ export function ImportarModal({
             type="button"
             aria-label="Fechar"
             onClick={onClose}
-            style={{
-              background: 'transparent',
-              border: '1px solid var(--line2)',
-              color: 'var(--muted)',
-              cursor: 'pointer',
-              padding: '4px 10px',
-              fontSize: 13,
-            }}
+            style={fecharStyle}
           >
             ✕
           </button>
@@ -195,6 +172,44 @@ export function ImportarModal({
             }}
           />
         </label>
+        {kind === 'Heroi' ? (
+          <>
+            <div style={kickerStyle}>// DE QR CODE</div>
+            {lendo ? (
+              <LeitorQr
+                onHeroi={importarDoQr}
+                onErro={(msg) => {
+                  setLendo(false)
+                  setErro(msg)
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setErro(null)
+                  setLendo(true)
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '12px 14px',
+                  background: 'transparent',
+                  border: '1px dashed var(--line2)',
+                  color: 'var(--text)',
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
+                  fontSize: 13,
+                  textAlign: 'left',
+                }}
+              >
+                <span aria-hidden>📷</span>
+                <span>Ler QR code: cria outro personagem com as mesmas escolhas</span>
+              </button>
+            )}
+          </>
+        ) : null}
         {erro ? (
           <div role="alert" style={{ color: 'var(--red)', fontSize: 12.5 }}>
             {erro}
