@@ -9,6 +9,7 @@
 import { useMemo, type CSSProperties } from 'react'
 import { MalhaPainel, type ContextoMapaMalha } from './MalhaPainel'
 import { MapaLocal, type CamadaMapa, type Leaflet } from '../map/MapaLocal'
+import type { AreaDeAgua } from '../map/agua'
 import { DASH, type LinhaMalha } from './malha'
 import type { PosicaoReal } from './rotas'
 import { encaixarNaGrade, esquemaNoMapa, trechoNoMapa } from './esquema-no-mapa'
@@ -22,11 +23,11 @@ const ESCALA_PARADA = 0.85
 /** Lado do quadrinho da grade do esquema, em unidades do mapa (~365 m). */
 const CELULA = 8
 
-export function TransporteNoMapa({ leaflet }: { leaflet: Leaflet }) {
-  return <MalhaPainel mapa={(ctx) => <MapaDaMalha leaflet={leaflet} ctx={ctx} />} />
+export function TransporteNoMapa({ leaflet, agua }: { leaflet: Leaflet; agua?: AreaDeAgua[] }) {
+  return <MalhaPainel mapa={(ctx) => <MapaDaMalha leaflet={leaflet} agua={agua} ctx={ctx} />} />
 }
 
-function MapaDaMalha({ leaflet, ctx }: { leaflet: Leaflet; ctx: ContextoMapaMalha }) {
+function MapaDaMalha({ leaflet, agua, ctx }: { leaflet: Leaflet; agua?: AreaDeAgua[]; ctx: ContextoMapaMalha }) {
   // Os dois conjuntos saem UMA vez por render: os predicados abaixo rodam por
   // marcador, e recalcular a malha inteira 100 vezes por render era caro.
   const paradas = useMemo(() => paradasDesenhadas(ctx), [ctx])
@@ -34,6 +35,7 @@ function MapaDaMalha({ leaflet, ctx }: { leaflet: Leaflet; ctx: ContextoMapaMalh
   return (
     <MapaLocal
       leaflet={leaflet}
+      agua={agua}
       altura="min(82vh, 900px)"
       // No mapa da malha os pinos são as PARADAS das linhas desenhadas (o gate
       // da nota esconderia todas no afastado). Afastado, 68 ícones viram um

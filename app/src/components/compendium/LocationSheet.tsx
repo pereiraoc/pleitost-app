@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { activeContextoDef, reskinName, reskinText } from '../../data/reskin'
 // MapaLocal saiu daqui pra map/MapaLocal.tsx (2026-09-09) quando ganhou as
 // ÁREAS DE BAIRRO; segue re-exportado porque a Aventura o importa deste módulo.
+import { areasDeAgua } from '../../map/agua'
 import { MapaLocal } from '../../map/MapaLocal'
 export { MapaLocal }
 import type { IndexDocEntry, LocationBody, VaultDoc } from '../../data/types'
@@ -1199,6 +1200,8 @@ export function LocationSheet({
     tabs[0]?.id ??
     'detalhes'
 
+  const agua = useMemo(() => areasDeAgua(doc.frontmatter), [doc])
+
   // roda do mouse rola a fila de abas de lado (pedido 2026-08-15)
   const locTabsRef = useRef<HTMLDivElement>(null)
   useWheelScrollX(locTabsRef)
@@ -1273,10 +1276,10 @@ export function LocationSheet({
         {abaAtiva === 'mapa' && doc.locationBody?.leaflet ? (
           // na aba própria o mapa é o conteúdo: vale a altura toda (a imagem é
           // retrato, então altura é o que virou largura de mapa)
-          <MapaLocal leaflet={doc.locationBody.leaflet} altura="min(82vh, 900px)" />
+          <MapaLocal leaflet={doc.locationBody.leaflet} altura="min(82vh, 900px)" agua={agua} />
         ) : null}
         {abaAtiva === 'transporte' && doc.locationBody?.leaflet ? (
-          <TransporteNoMapa leaflet={doc.locationBody.leaflet} />
+          <TransporteNoMapa leaflet={doc.locationBody.leaflet} agua={agua} />
         ) : null}
         {abaAtiva === 'comercio' ? <ComercioTab doc={doc} /> : null}
         {abaAtiva === 'servicos' ? <ServicosTab doc={doc} /> : null}

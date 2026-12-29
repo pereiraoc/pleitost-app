@@ -32,9 +32,13 @@ import { useMapView, type MapView } from './useMapView'
 import { bairroEmFracao, realceDaArea, type SementeBairro } from './bairros-cor'
 import { distanciaAoVizinho, posicionarRotulos, rotuloCabe, type RotuloPosto } from './rotulos'
 import { useIndiceBairros } from './bairros-imagem'
+import type { AreaDeAgua } from './agua'
+import { CamadaDaAgua, LegendaDaAgua } from './CamadaDaAgua'
 
 export type Leaflet = NonNullable<NonNullable<VaultDoc['locationBody']>['leaflet']>
 export type MarcadorLeaflet = Leaflet['markers'][number]
+
+const SEM_AGUA: AreaDeAgua[] = []
 
 /** clip-path de canto cortado do design. */
 function clip(n: number): NonNullable<CSSProperties['clipPath']> {
@@ -89,6 +93,7 @@ export function MapaLocal({
   nomearMarcador,
   overlay,
   altura,
+  agua = SEM_AGUA,
 }: {
   leaflet: Leaflet
   /** Formato de Aventura (2026-09-05): a aventura reusa o viewer com markers
@@ -110,7 +115,10 @@ export function MapaLocal({
   overlay?: (camada: CamadaMapa) => ReactNode
   /** Altura do viewport fora da tela cheia. */
   altura?: string
+  /** Áreas alagadas que a nota da cidade declara (map/agua.ts). */
+  agua?: AreaDeAgua[]
 }) {
+  const [aguaLigada, setAguaLigada] = useState(true)
   const assets = useAssetIndex()
   const catalog = useCatalog()
   const detail = useDetail()
@@ -340,6 +348,9 @@ export function MapaLocal({
             style={{ height: '100%', width: 'auto', display: 'block' }}
           />
 
+          {idxBairros && quadro && aguaLigada && agua.length ? (
+            <CamadaDaAgua areas={agua} idx={idxBairros} latMax={quadro.latMax} longMax={quadro.longMax} />
+          ) : null}
           {idxBairros ? <RealceBairro idx={idxBairros} bairro={realce} /> : null}
           {quadro && overlay ? overlay({ ...quadro, escala: map.view.scale }) : null}
           {idxBairros
@@ -405,6 +416,7 @@ export function MapaLocal({
           {reskinName(pinoSob ?? realce ?? '').toUpperCase()}
         </span>
       ) : null}
+      {agua.length ? <LegendaDaAgua areas={agua} ligada={aguaLigada} onAlternar={() => setAguaLigada((l) => !l)} /> : null}
       <MapControls map={map} mural={{ target: leaflet.image, legenda: entry.basename }} />
     </section>
   )
