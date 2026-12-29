@@ -92,6 +92,15 @@ O script **recusa publicar** enquanto a chave ainda for o placeholder
 mesa, calado. Host e pasta de destino aceitam override por
 `PLEITOST_NAS_HOST` / `PLEITOST_NAS_DIR`.
 
+### Sem o PC: o NAS publica o `main`
+
+A cada 10 minutos o NAS compara o `main` do GitHub com o commit no ar (gravado no
+próprio pacote) e, se o app mudou, monta e troca **só o app** (`nas-pleitost-site`,
+no `nas-nixos`). Os dados (`vault-data*`) ficam como o último deploy do PC os deixou:
+mudança em `extractor/` ou no conteúdo da vault continua sendo `npm run deploy:nas`.
+Se o commit no ar não estiver no `main`, ele se recusa a publicar: empurre o `main`
+antes ou depois de um deploy do PC.
+
 Fora do app: o login GitHub no Supabase do NAS precisa de um OAuth App
 próprio (callback `https://supabase.nas.local/auth/v1/callback`); isso é
 configuração do NAS, não do repo.
