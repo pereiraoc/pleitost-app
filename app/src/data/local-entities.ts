@@ -24,6 +24,7 @@ import type { Catalog } from './catalog'
 import { activeWorld, type WorldId } from './world'
 import type { IndexDocEntry, VaultDoc } from './types'
 import { groupMembers } from '../grupo/party'
+import { wikilinkBasename } from '../rules/wikilink'
 import {
   getLiveSession,
   MESA_GRUPO_ID,
@@ -651,10 +652,25 @@ function replaceEntity(id: string, next: StoredEntity): void {
   bump()
 }
 
+/** O companheiro aponta o tutor pelo NOME (`Tutor: "[[Mera]]"`), e é por ele
+ *  que saem o nível, a riqueza e a entrada na mesa. Trocar o nome do herói leva
+ *  junto os companheiros dele; se outro herói tem o nome antigo e é ele quem o
+ *  link acha, os companheiros são desse outro e ficam. */
+function levarCompanheiros(heroi: StoredEntity, nomeNovo: string): void {
+  if (heroi.kind !== 'Heroi' || heroi.basename === nomeNovo) return
+  if (localDocByBasename(heroi.basename)?.id !== heroi.id) return
+  for (const rec of [...hydrateEntities().values()]) {
+    if (rec.kind !== 'CompanheiroAnimal' || (rec.world ?? 'fantasia') !== (heroi.world ?? 'fantasia')) continue
+    if (wikilinkBasename(String(rec.frontmatter['Tutor'] ?? '')) !== heroi.basename) continue
+    replaceEntity(rec.id, { ...rec, frontmatter: deepSet(rec.frontmatter, ['Tutor'], `[[${nomeNovo}]]`) })
+  }
+}
+
 /** Renomeia (nome editável do grupo/entidade). */
 export function setLocalEntityBasename(id: string, basename: string): void {
   const rec = getLocalEntity(id)
   if (!rec) return
+  levarCompanheiros(rec, basename)
   replaceEntity(id, { ...rec, basename })
 }
 
@@ -668,6 +684,7 @@ export function setLocalEntityFm(id: string, path: string, value: unknown): void
   // leem basename. Nome vazio mantém o basename anterior (fallback).
   const basename =
     path === 'nome' && typeof value === 'string' && value.trim() ? value.trim() : rec.basename
+  levarCompanheiros(rec, basename)
   replaceEntity(id, { ...rec, frontmatter, basename })
 }
 
@@ -683,6 +700,7 @@ export function setLocalEntityFmMany(id: string, pairs: Array<[string, unknown]>
     frontmatter = deepSet(frontmatter, path.split('.'), value)
     if (path === 'nome' && typeof value === 'string' && value.trim()) basename = value.trim()
   }
+  levarCompanheiros(rec, basename)
   replaceEntity(id, { ...rec, frontmatter, basename })
 }
 

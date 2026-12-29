@@ -81,6 +81,7 @@ import {
   type SpeedTier,
 } from '../../data/initiative-blocks'
 import { composeGroupName, nomeDeIniciativa } from '../../data/session-repo/group-name'
+import { wikilinkBasename } from '../../rules/wikilink'
 import { useMesaGroupImageUrl } from '../../grupo/use-mesa-group-image'
 import { ladoDoCombatente, maskedNames, subtituloCombatente, sugereMorte, vitaStatusOf, VITA_TONE_COLOR } from '../../data/session-repo/combatente'
 import { tokens } from '../../generated/tokens'
@@ -843,7 +844,7 @@ function SalaRemota({ sess }: { sess: SessionRec }) {
       const caDoc = localDocComEdits(ca.id)
       if (!caDoc) continue
       const tutor = str(caDoc.frontmatter['Tutor'])
-      if (!tutor || !tutor.includes(doc.basename)) continue
+      if (!tutor || wikilinkBasename(tutor) !== doc.basename) continue
       const caEfm = await effectiveFmForPublish(caDoc, catalog)
       await repo.insertCharacter({
         sessionId: sess.remoteId,
