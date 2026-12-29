@@ -3,11 +3,16 @@
 // blocos de texto do modelo salvo LOCAL (Inventario.Tesouros_Especiais e
 // Biografia.Anotacoes). Cada tecla grava o overlay NA HORA (useHeroModel,
 // canal imediato) — sem botão salvar, sem estado pendente.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import type { VaultDoc } from '../../data/types'
+import { objetivosDe } from '../../data/objetivos'
+import { useLiveSelector } from '../../data/session-repo/live-session'
 import { useHeroModel } from '../../data/useHeroModel'
+import { useSettings } from '../../settings'
 import { clip, TabStrip } from './bits'
 import { fmPath, str } from './hero-model'
+import { ObjetivosPanel } from './ObjetivosPanel'
 import { PessoasPanel } from './PessoasPanel'
 
 function SectionHead({ label }: { label: string }) {
@@ -30,17 +35,29 @@ function SectionHead({ label }: { label: string }) {
 
 // Abas CAMPANHA (conteúdo original: tesouros especiais + anotações) e
 // PESSOAS (lista pessoal por personagem — reqs 1/3, issues #178/#179).
+// OBJETIVOS aparece quando o mestre habilita na sessão (ou no Modo Mestre) e
+// continua enquanto o personagem tiver carta.
 const ANOT_TABS = [
   { id: 'campanha', label: 'CAMPANHA' },
   { id: 'pessoas', label: 'PESSOAS' },
 ]
+const TAB_OBJETIVOS = { id: 'objetivos', label: 'OBJETIVOS' }
 
 export function AnotacoesTab({ doc }: { doc: VaultDoc }) {
   const model = useHeroModel(doc, 'anotacoes')
   const fm = model.fm
   const tesourosEspeciais = str(fmPath(fm, 'Inventario', 'Tesouros_Especiais'))
   const anotacoes = str(fmPath(fm, 'Biografia', 'Anotacoes'))
-  const [tab, setTab] = useState('campanha')
+  const [escolhida, setTab] = useState('campanha')
+  // o aviso de carta nova abre direto a aba (…&aba=objetivos)
+  const pedida = useSearchParams()[0].get('aba')
+  useEffect(() => {
+    if (pedida) setTab(pedida)
+  }, [pedida])
+  const habilitado = useLiveSelector((l) => !!l?.state?.cartasObjetivo)
+  const { mestre } = useSettings()
+  const comObjetivos = habilitado || mestre || objetivosDe(fm).length > 0
+  const tab = escolhida === 'objetivos' && !comObjetivos ? 'campanha' : escolhida
 
   return (
     <div
@@ -52,9 +69,11 @@ export function AnotacoesTab({ doc }: { doc: VaultDoc }) {
         gap: 18,
       }}
     >
-      <TabStrip tabs={ANOT_TABS} active={tab} onSelect={setTab} pad="10px 16px" />
+      <TabStrip tabs={comObjetivos ? [...ANOT_TABS, TAB_OBJETIVOS] : ANOT_TABS} active={tab} onSelect={setTab} pad="10px 16px" />
       {tab === 'pessoas' ? (
         <PessoasPanel doc={doc} />
+      ) : tab === 'objetivos' ? (
+        <ObjetivosPanel doc={doc} />
       ) : (
         <>
       <div>

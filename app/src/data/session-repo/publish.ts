@@ -136,5 +136,11 @@ export function extractFmBlob(fm: Record<string, unknown>): Record<string, unkno
     if (FM_BLOB_EXCLUDE.has(k)) continue
     out[k] = structuredClone(v)
   }
+  // as cartas de objetivo têm texto que só o dono lê: não vão pra mesa
+  const bio = out['Biografia']
+  if (bio && typeof bio === 'object') {
+    delete (bio as Record<string, unknown>)['Objetivos']
+    delete (bio as Record<string, unknown>)['ObjetivosRemovidos']
+  }
   return out
 }

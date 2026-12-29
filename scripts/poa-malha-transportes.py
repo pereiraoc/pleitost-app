@@ -58,7 +58,7 @@ def poi(pasta, nome, geo, dono, contexto, descricao, aparencia, influencias, aco
         "> ", f"> 📖**Acontecimento Recente:** {acontecimento}", ""]
     if servicos:
         body += ["> [!info] Serviços",
-                 "> O que este estabelecimento vende ou aluga (aba **Serviços** do app; preço e marca vivem na nota de cada [[Recursos|Recurso]]):",
+                 "> O que este estabelecimento vende ou aluga:",
                  "> `= this.Serviços`", ""]
     escrever(os.path.join(ATLAS, pasta, f"{nome}.md"), "---\n" + "\n".join(fm) + "\n---\n" + "\n".join(body))
 

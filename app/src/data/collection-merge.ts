@@ -117,48 +117,55 @@ function deepContains(a: unknown, b: unknown): boolean {
 // merge por pessoa (OR-set): união por chave (Alvo ?? nome:Nome), a versão com
 // `addedAt` mais novo vence, e deleção = tombstone em `PessoasRemovidas`
 // (só mata a pessoa se for mais nova que o addedAt dela — re-add sobrevive).
-const PESSOAS_KEY = 'Pessoas'
-const PESSOAS_REMOVIDAS_KEY = 'PessoasRemovidas'
+interface ListaUnida {
+  /** Seção do FM em que a lista mora (null = na raiz). */
+  secao: string | null
+  lista: string
+  removidos: string
+  chave: (item: Record<string, unknown>) => string
+}
+const LISTAS_UNIDAS: ListaUnida[] = [
+  {
+    secao: null,
+    lista: 'Pessoas',
+    removidos: 'PessoasRemovidas',
+    /** MESMA chave do painel (PessoasPanel `manuais`): Alvo quando aponta um
+     *  doc, senão o nome. */
+    chave: (p) => (typeof p['Alvo'] === 'string' && p['Alvo'] ? p['Alvo'] : 'nome:' + String(p['Nome'] ?? '')),
+  },
+  { secao: 'Biografia', lista: 'Objetivos', removidos: 'ObjetivosRemovidos', chave: (o) => String(o['id'] ?? '') },
+]
 
-function fmDe(ent: unknown): Record<string, unknown> | null {
-  if (!ent || typeof ent !== 'object') return null
-  const fm = (ent as Record<string, unknown>)['frontmatter']
-  return fm && typeof fm === 'object' && !Array.isArray(fm) ? (fm as Record<string, unknown>) : null
+function objeto(v: unknown): Record<string, unknown> | null {
+  return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null
 }
-function pessoasDe(ent: unknown): Record<string, unknown>[] {
-  const raw = fmDe(ent)?.[PESSOAS_KEY]
-  return Array.isArray(raw)
-    ? raw.filter((p): p is Record<string, unknown> => !!p && typeof p === 'object')
-    : []
+function secaoDe(ent: unknown, l: ListaUnida): Record<string, unknown> | null {
+  const fm = objeto(objeto(ent)?.['frontmatter'])
+  return l.secao ? objeto(fm?.[l.secao]) : fm
 }
-/** MESMA chave do painel (PessoasPanel `manuais`): Alvo quando aponta um doc,
- *  senão o nome. */
-function pessoaChave(p: Record<string, unknown>): string {
-  const alvo = p['Alvo']
-  if (typeof alvo === 'string' && alvo) return alvo
-  return 'nome:' + String(p['Nome'] ?? '')
+function itensDe(ent: unknown, l: ListaUnida): Record<string, unknown>[] {
+  const raw = secaoDe(ent, l)?.[l.lista]
+  return Array.isArray(raw) ? raw.filter((p): p is Record<string, unknown> => !!p && typeof p === 'object') : []
 }
-function pessoaAddedAt(p: Record<string, unknown>): number {
+function itemAddedAt(p: Record<string, unknown>): number {
   const t = typeof p['addedAt'] === 'string' ? Date.parse(p['addedAt']) : NaN
   return Number.isFinite(t) ? t : 0
 }
-function remocoesDe(ent: unknown): Record<string, string> {
-  const raw = fmDe(ent)?.[PESSOAS_REMOVIDAS_KEY]
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+function remocoesDe(ent: unknown, l: ListaUnida): Record<string, string> {
   const out: Record<string, string> = {}
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+  for (const [k, v] of Object.entries(objeto(secaoDe(ent, l)?.[l.removidos]) ?? {})) {
     if (typeof v === 'string') out[k] = v
   }
   return out
 }
 
-/** Clone do `winner` com Pessoas = união das dos DOIS lados (e tombstones
- *  unidas). Entidade sem Pessoas nos dois lados volta intocada (sem churn). */
-function comPessoasUnidas(winner: unknown, other: unknown): unknown {
-  const wp = pessoasDe(winner)
-  const op = pessoasDe(other)
-  const wrem = remocoesDe(winner)
-  const orem = remocoesDe(other)
+/** Clone do `winner` com a lista = união das dos DOIS lados (e tombstones
+ *  unidas). Sem a lista nos dois lados volta intocado (sem churn). */
+function comListaUnida(winner: unknown, other: unknown, l: ListaUnida): unknown {
+  const wp = itensDe(winner, l)
+  const op = itensDe(other, l)
+  const wrem = remocoesDe(winner, l)
+  const orem = remocoesDe(other, l)
   if (!wp.length && !op.length && !Object.keys(wrem).length && !Object.keys(orem).length) {
     return winner
   }
@@ -167,24 +174,25 @@ function comPessoasUnidas(winner: unknown, other: unknown): unknown {
   for (const [k, iso] of Object.entries(wrem)) {
     if (!tombs[k] || Date.parse(iso) > Date.parse(tombs[k]!)) tombs[k] = iso
   }
-  // união por pessoa: ordem do winner primeiro, exclusivas do other depois;
+  // união por item: ordem do winner primeiro, exclusivos do other depois;
   // mesma chave → addedAt mais novo vence (empate → versão do winner)
   const porChave = new Map<string, Record<string, unknown>>()
-  for (const p of wp) porChave.set(pessoaChave(p), p)
+  for (const p of wp) porChave.set(l.chave(p), p)
   for (const p of op) {
-    const k = pessoaChave(p)
+    const k = l.chave(p)
     const atual = porChave.get(k)
-    if (!atual || pessoaAddedAt(p) > pessoaAddedAt(atual)) porChave.set(k, p)
+    if (!atual || itemAddedAt(p) > itemAddedAt(atual)) porChave.set(k, p)
   }
   const vivos = [...porChave.entries()]
     .filter(([k, p]) => {
       const t = tombs[k]
-      return !t || Date.parse(t) <= pessoaAddedAt(p)
+      return !t || Date.parse(t) <= itemAddedAt(p)
     })
     .map(([, p]) => p)
-  const fm = { ...(fmDe(winner) ?? {}) }
-  fm[PESSOAS_KEY] = vivos
-  if (Object.keys(tombs).length) fm[PESSOAS_REMOVIDAS_KEY] = tombs
+  const secao = { ...(secaoDe(winner, l) ?? {}) }
+  secao[l.lista] = vivos
+  if (Object.keys(tombs).length) secao[l.removidos] = tombs
+  const fm = l.secao ? { ...(objeto(objeto(winner)?.['frontmatter']) ?? {}), [l.secao]: secao } : secao
   return { ...(winner as Record<string, unknown>), frontmatter: fm }
 }
 
@@ -255,10 +263,10 @@ export const mergeRecordBlobsByUpdatedAt: CollectionMerger = (localRaw, remoteRa
       const la = entUpdatedAt(l)
       const ra = entUpdatedAt(r)
       // Winner por carimbo (empate → superset → local exibe/conta preserva),
-      // mas as PESSOAS fazem união por pessoa em cima do winner — a lista
-      // mais completa nunca é descartada por uma edição não-relacionada.
+      // mas as LISTAS (pessoas, objetivos) fazem união por item em cima do
+      // winner — a mais completa nunca é descartada por uma edição não-relacionada.
       const decide = (winner: unknown, other: unknown): unknown =>
-        comPessoasUnidas(winner, other)
+        LISTAS_UNIDAS.reduce((w, l) => comListaUnida(w, other, l), winner)
       let vLocal: unknown
       let vPush: unknown
       if (ra > la) {

@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { AvisoMural } from './AvisoMural'
+import { AvisoObjetivos } from './AvisoObjetivos'
 import { CONTEXTS, useTheme } from '../../theme'
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useWorld, WORLD_BRAND } from '../../data/world'
@@ -466,6 +467,7 @@ export function AppShell() {
           setRightCollapsed(false)
         }}
       />
+      <AvisoObjetivos />
       <PwaUpdateToast />
       </div>
     </DetailProvider>

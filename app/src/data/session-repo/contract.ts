@@ -81,6 +81,24 @@ export interface CharacterState {
    *  este registro só é ESCRITO em servidor sem a RPC; segue sendo LIDO pra
    *  compras antigas de rolagens ainda vigentes. */
   comprasLoja?: CompraLoja[]
+  /** Extensão do APP: CARTAS DE OBJETIVO que o mestre entregou a este
+   *  personagem (objetivo-actions). O pleitost-sync ignora. */
+  objetivos?: EntregaObjetivo[]
+}
+
+/** Entrega de uma carta de objetivo. O texto (`publico`/`privado`) só existe
+ *  até o dono receber; depois fica o recibo. */
+export interface EntregaObjetivo {
+  id: string
+  nome: string
+  icone: string
+  /** ISO da entrega. */
+  em: string
+  publico?: string
+  privado?: string
+  recebida?: boolean
+  /** O mestre recolheu: o aparelho do dono tira da ficha e apaga a entrega. */
+  retirar?: boolean
 }
 
 /** Uma compra de jogador numa loja da mesa (ver CharacterState.comprasLoja). */
@@ -369,6 +387,9 @@ export interface SessionState {
    *  empurra as células editadas; jogadores adotam no store local. Replace por
    *  chave. Forma: { cells: HexMapCell[] }. */
   hexMapMundo?: unknown
+  /** CARTAS DE OBJETIVO habilitadas pros jogadores (aba OBJETIVOS das
+   *  Anotações). Só o mestre escreve. */
+  cartasObjetivo?: boolean
   /** MURAL da sessão: imagens que o MESTRE mostra pros jogadores (um mural por
    *  sessão). Só o mestre escreve (updateSessionState, RLS gm-only); a ação
    *  relê o state antes de gravar (mural-actions). */

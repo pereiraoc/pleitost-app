@@ -30,6 +30,7 @@ import { aventuraConfig } from '../../../aventura/config'
 import type { AventuraModel } from '../../../aventura/types'
 import { ABERTURA_NUCLEO, DESFECHO_NUCLEO, ordenarCampos } from '../../../aventura/registros'
 import { aventuraAtual, encerrarAventura, iniciarAventura, irParaCena } from '../../../aventura/session-actions'
+import { CartasDaAventura } from '../../sessao/CartasObjetivoMestre'
 import { CenaBlock } from './CenaBlock'
 import { LeituraBlock } from './LeituraBlock'
 import { RegistroCard } from './RegistroCard'
@@ -40,6 +41,7 @@ const NAV: { id: string; label: string }[] = [
   { id: 'av-resumo', label: 'Resumo' },
   { id: 'av-contexto', label: 'Contexto' },
   { id: 'av-personagens', label: 'Personagens' },
+  { id: 'av-objetivos', label: 'Objetivos' },
   { id: 'av-locais', label: 'Locais' },
   { id: 'av-combates', label: 'Combates' },
   { id: 'av-cenas', label: 'Cenas' },
@@ -244,7 +246,7 @@ export function AventuraFormatoSheet({
         </div>
       </header>
       <nav className="av-nav" aria-label="Seções da aventura">
-        {NAV.map((n) => (
+        {NAV.filter((n) => n.id !== 'av-objetivos' || model.objetivos.length).map((n) => (
           <button key={n.id} type="button" onClick={() => irParaSecao(n.id)}>
             {n.label}
           </button>
@@ -350,6 +352,13 @@ export function AventuraFormatoSheet({
           <p className="ctx-acc-vazio">Sem personagens registrados.</p>
         )}
       </Secao>
+
+      {/* ── cartas de objetivo (das notas do mestre) ── */}
+      {model.objetivos.length ? (
+        <Secao id="av-objetivos" titulo="Objetivos" open={secOpen('av-objetivos')} onToggle={(o) => setSec('av-objetivos', o)}>
+          <CartasDaAventura cartas={model.objetivos} />
+        </Secao>
+      ) : null}
 
       {/* ── 2.4 Locais + Mapa ── */}
       <Secao

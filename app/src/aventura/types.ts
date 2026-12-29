@@ -5,6 +5,7 @@
 // A UI (AventuraSheet, painel da sessão, PDF do mapa) consome SÓ este modelo.
 import type { CalloutField } from '../components/compendium/callout-template-fields'
 import type { EncounterRoster } from '../data/session-repo/contract'
+import type { CartaObjetivo } from './objetivos-aventura'
 import type { LeafletBlock } from '../map/parse-leaflet'
 
 /** Um bloco `> [!quote] 🔊 …` — texto pra ler/parafrasear pra mesa. */
@@ -121,6 +122,8 @@ export interface AventuraModel {
   /** 2.1 e 2.2 — markdown inteiro das seções (prosa livre). */
   contextoAventura: string | null
   notasMestre: string | null
+  /** Cartas de objetivo (público + secreto) escritas nas notas do mestre. */
+  objetivos: CartaObjetivo[]
   personagens: Registro[]
   locais: Registro[]
   mapa: LeafletBlock | null

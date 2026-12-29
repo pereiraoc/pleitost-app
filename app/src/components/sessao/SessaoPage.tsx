@@ -94,6 +94,9 @@ import { Lightbox } from '../Lightbox'
 import { MuralPanel } from './MuralPanel'
 import { DiarioPanel } from './DiarioPanel'
 import { useMuralNovos } from '../../data/mural-vistos'
+import { avisarObjetivos } from '../../data/aviso-objetivos'
+import { receberCartas, temPendencia } from '../../data/session-repo/objetivo-actions'
+import { ChaveCartasObjetivo } from './CartasObjetivoMestre'
 import { recuperarCompanheiros } from '../../data/session-repo/recuperar-companheiro'
 import { consumirAbaPedida, useAbaPedida, usePainelVisivel } from '../../data/painel-sessao'
 import { retratoCover } from '../retrato'
@@ -186,6 +189,31 @@ export function LiveSessionBridge() {
       /* servidor fora — o próximo live re-tenta */
     })
   }, [repo, user, live, catalog])
+  // cartas de objetivo que o mestre entregou (ou recolheu): só o aparelho que
+  // tem a ficha recebe; os outros do mesmo jogador pegam pela conta.
+  const recebendoCartas = useRef(false)
+  useEffect(() => {
+    if (!repo || !remoteId || !meuChar || !temPendencia(meuChar) || recebendoCartas.current) return
+    const heroId = meuChar.characterPath
+    if (!isLocalId(heroId)) return
+    recebendoCartas.current = true
+    void receberCartas(
+      repo,
+      remoteId,
+      meuChar.id,
+      () => (getLocalDoc(heroId)?.frontmatter as Record<string, unknown> | undefined) ?? null,
+      (edicao) => setLocalEntityFmMany(heroId, edicao),
+    )
+      .then((novas) => {
+        if (novas.length) avisarObjetivos(heroId, novas)
+      })
+      .catch(() => {
+        /* servidor fora — o próximo live re-tenta */
+      })
+      .finally(() => {
+        recebendoCartas.current = false
+      })
+  }, [repo, remoteId, meuChar])
   // #403: SÓ o GM escreve session_encounters (RLS) — o cliente dele reconcilia
   // heróis publicados no MEIO do combate pro turnState.order a cada mudança do
   // live. O busy-ref serializa (o próprio write dispara refetch → novo live →
@@ -374,7 +402,7 @@ function fingerprintState(state: SessionCharacter['state']): string {
   // comprasLoja (loja da mesa) não sai da ficha: é gravada pelo commerce-store
   // numa chave própria — fora da comparação, senão a montagem/backflow viam
   // "state mudou" e re-publicavam à toa
-  const { comprasLoja: _compras, ...publicavel } = state
+  const { comprasLoja: _compras, objetivos: _objetivos, ...publicavel } = state
   return stableStringify({ ...publicavel, recursosRestantes: rr })
 }
 function fingerprintsDoServidor(c: SessionCharacter | null): Fingerprints | null {
@@ -863,6 +891,7 @@ function SalaRemota({ sess }: { sess: SessionRec }) {
           : null}
         {/* #4: GM nunca escolhe herói. #2: jogador SEM herói vê o seletor mesmo em
             combate (pra entrar no meio). */}
+        {!emCombate ? <ChaveCartasObjetivo /> : null}
         {!meuChar && !isGm ? (
           <div style={{ display: 'flex', gap: 9, alignItems: 'center', flexWrap: 'wrap', paddingTop: 4 }}>
             {emCombate ? (

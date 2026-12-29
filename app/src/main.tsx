@@ -7,6 +7,7 @@ import { getThemeSnapshot } from './theme'
 import './styles/theme.css'
 import './styles/tokens.css'
 import './styles/app.css'
+import './styles/carta-objetivo.css'
 
 // Inicializa o store de tema no boot → applyDom roda já (destaque nomeado no
 // DOM desde o 1º render). Sem isto, o primeiro getTheme só acontecia quando a

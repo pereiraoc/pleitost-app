@@ -22,6 +22,7 @@ import {
 } from './callouts'
 import { childHeadings, findHeading, scanHeadings, sectionBody, type HeadingLine } from './markdown-sections'
 import { LOCAL_MAPAS } from './registros'
+import { cartasDeObjetivo } from './objetivos-aventura'
 import { slugify } from './slug'
 import type { AventuraModel, Cena, Combate, Figura, Ref, Registro, Segmento } from './types'
 
@@ -260,6 +261,7 @@ export function parseAventura(doc: Pick<VaultDoc, 'id' | 'body'>, cfg: AventuraC
     resumo: { texto: '', estruturaExtra: [], comoLer: null, roteiro: null },
     contextoAventura: null,
     notasMestre: null,
+    objetivos: [],
     personagens: [],
     locais: [],
     mapa: null,
@@ -297,7 +299,10 @@ export function parseAventura(doc: Pick<VaultDoc, 'id' | 'body'>, cfg: AventuraC
     for (const h of childHeadings(headings, hContexto)) {
       const body = sectionBody(lines, headings, h)
       if (h.text === S.contexto_aventura) model.contextoAventura = body.join('\n').trim()
-      else if (h.text === S.notas_mestre) model.notasMestre = body.join('\n').trim()
+      else if (h.text === S.notas_mestre) {
+        model.notasMestre = body.join('\n').trim()
+        model.objetivos = cartasDeObjetivo(model.notasMestre, doc.id)
+      }
       else if (h.text === S.personagens) {
         model.personagens = childHeadings(headings, h).map((r) => registroDe(r.text, sectionBody(lines, headings, r)))
       } else if (h.text === S.locais) {

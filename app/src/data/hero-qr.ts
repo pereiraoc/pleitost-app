@@ -56,7 +56,7 @@ export function escolhasDaFicha(fm: Record<string, unknown>): Record<string, unk
     if (secao in branco) out[secao] = branco[secao]
     else delete out[secao]
   }
-  out['Biografia'] = semCampo(out['Biografia'], 'Anotacoes')
+  for (const campo of ['Anotacoes', 'Objetivos', 'ObjetivosRemovidos']) out['Biografia'] = semCampo(out['Biografia'], campo)
   out['Inventario'] = semCampo(out['Inventario'], 'Tesouros_Especiais')
   // retrato embutido não cabe em QR; o nome do arquivo da base cabe
   if (typeof out['Imagem'] === 'string' && out['Imagem'].length > 120) out['Imagem'] = ''

@@ -1,0 +1,109 @@
+.cartas-obj {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 12px;
+}
+.carta-obj {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 15px;
+  background: var(--panel);
+  border: 1px solid var(--line2);
+  border-left: 3px solid var(--accent);
+}
+.carta-obj-topo { display: flex; align-items: center; gap: 11px; }
+.carta-obj-icone {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  font-size: 21px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line2));
+}
+.carta-obj-nome { flex: 1; min-width: 0; margin: 0; font-size: 15.5px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.carta-obj-acoes { display: flex; gap: 6px; }
+.carta-obj-acoes button {
+  min-width: 34px;
+  min-height: 34px;
+  background: var(--card);
+  border: 1px solid var(--line2);
+  color: var(--muted);
+  cursor: pointer;
+}
+.carta-obj-campo { position: relative; }
+.carta-obj-campo p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.5; }
+.carta-obj-rotulo { font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; color: var(--muted); }
+.carta-obj-campo.is-privado {
+  padding: 10px 52px 11px 11px;
+  background: var(--card);
+  border: 1px dashed var(--line2);
+}
+.carta-obj-olho {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+.carta-obj .carta-obj-coberto { color: var(--muted); font-style: italic; }
+.carta-obj-entrega { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.carta-obj-entrega select {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 9px;
+  background: var(--card);
+  border: 1px solid var(--line2);
+  color: var(--text);
+  font-size: 13px;
+}
+.carta-obj-estado { font-size: 12px; color: var(--muted); }
+.carta-obj-dupla { width: 100%; font-size: 12px; color: var(--muted); }
+.cartas-obj-vazio { margin: 0; padding: 8px 0; font-size: 13px; color: var(--muted); }
+.cartas-obj-chave { display: flex; align-items: center; gap: 10px; min-height: 40px; margin-bottom: 12px; font-size: 13.5px; cursor: pointer; }
+.cartas-obj-chave input { width: 20px; height: 20px; accent-color: var(--accent); }
+.carta-obj-form { display: flex; flex-direction: column; gap: 12px; }
+.carta-obj-form label { display: flex; flex-direction: column; gap: 5px; font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.12em; color: var(--muted); }
+.carta-obj-form input,
+.carta-obj-form textarea {
+  padding: 10px 11px;
+  background: var(--card);
+  border: 1px solid var(--line2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  letter-spacing: 0;
+  resize: vertical;
+}
+.carta-obj-icones { display: flex; flex-wrap: wrap; gap: 6px; }
+.carta-obj-icones button {
+  width: 40px;
+  height: 40px;
+  font-size: 19px;
+  background: var(--card);
+  border: 1px solid var(--line2);
+  cursor: pointer;
+}
+.carta-obj-icones button[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--card)); }
+.carta-obj-botoes { display: flex; justify-content: flex-end; gap: 9px; }
+.carta-obj-btn {
+  min-height: 38px;
+  padding: 8px 15px;
+  background: transparent;
+  border: 1px solid var(--line2);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.carta-obj-btn.is-forte { border-color: color-mix(in srgb, var(--accent) 45%, var(--line2)); background: color-mix(in srgb, var(--accent) 16%, var(--card)); color: var(--accent); }
+.carta-obj-btn:disabled { opacity: 0.5; cursor: not-allowed; }
