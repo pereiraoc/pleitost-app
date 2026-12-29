@@ -1,40 +1,44 @@
-// ÁGUA NO MAPA: a nota declara, o mapa pinta só o que foi declarado.
+// ÁGUA NO MAPA: a nota declara as formas; o ponto cai no nível de cima.
 import { describe, expect, it } from 'vitest'
-import { areasDeAgua, CORES_DA_AGUA, pintarAgua } from '../src/map/agua'
-import type { IndiceBairros } from '../src/map/bairros-cor'
+import { areasDeAgua, nivelNoPonto, suavizar } from '../src/map/agua'
 
 const FM = {
   Alagamento: [
-    { Área: 'Centro', Bairro: '[[Centro Histórico]]', Nível: 'Submerso' },
-    { Área: 'Delta', Nível: 'Pântano radioativo', Contorno: ['10 6', '10 10', '6 10', '6 6', '/', '3 4', '3 6', '1 6', '1 4'] },
-    { Área: 'Zona', Bairro: '[[Zona Deserta|Zona]]', Nível: 'Alagável' },
-    { Área: 'sem lugar', Nível: 'Submerso' },
+    { Área: 'Guaíba', Nível: 'Guaíba e arroios', Cor_de: '[[Lago Guaíba]]' },
+    { Área: 'Centro', Nível: 'Submerso', Contorno: ['0 0', '0 40', '40 40', '40 0', '/', '60 60', '60 80', '80 80', '80 60'] },
+    { Área: 'Alto da rua', Nível: 'Seco', Contorno: ['15 15', '15 25', '25 25', '25 15'] },
+    { Área: 'Várzea', Nível: 'Alagável', Contorno: ['0 0', '0 100', '50 100', '50 0'] },
+    { Área: 'Arroio', Nível: 'Guaíba e arroios', Curso: ['30 100', '30 50', '20 20'], Largura: 4 },
+    { Área: 'Delta', Nível: 'Pântano radioativo', Contorno: ['90 0', '90 10', '99 10', '99 0'] },
+    { Área: 'sem forma', Nível: 'Submerso' },
   ],
 }
-// 10×10: as 3 primeiras colunas são o Centro, a última linha é a Zona
-const indice = new Int16Array(100).fill(9)
-for (let y = 0; y < 10; y++) for (let x = 0; x < 3; x++) indice[y * 10 + x] = 0
-for (let x = 0; x < 10; x++) indice[90 + x] = 1
-const idx = { largura: 10, altura: 10, indice, areas: [{ nome: 'Centro Histórico' }, { nome: 'Zona Deserta' }], semArea: [] } as unknown as IndiceBairros
+const areas = areasDeAgua(FM)
+const em = (lat: number, long: number) => nivelNoPonto(areas, { lat, long })
 
-describe('áreas alagadas', () => {
-  it('lê bairro ou contorno e o nível; área sem lugar não entra', () => {
-    expect(areasDeAgua(FM).map((a) => [a.nome, a.nivel, a.bairro, a.contornos.length])).toEqual([
-      ['Centro', 'submerso', 'Centro Histórico', 0],
-      ['Delta', 'pantano', null, 2],
-      ['Zona', 'alagavel', 'Zona Deserta', 0],
+describe('áreas de água', () => {
+  it('lê contorno, curso e cor; área sem forma não entra', () => {
+    expect(areas.map((a) => [a.nivel, a.contornos.length, a.curso.length, a.corDe])).toEqual([
+      ['rio', 0, 0, 'Lago Guaíba'],
+      ['submerso', 2, 0, null],
+      ['seco', 1, 0, null],
+      ['alagavel', 1, 0, null],
+      ['rio', 0, 3, null],
+      ['pantano', 1, 0, null],
     ])
     expect(areasDeAgua({})).toEqual([])
   })
 
-  it('pinta a mancha do bairro e o contorno; o resto fica limpo', () => {
-    const px = pintarAgua(areasDeAgua(FM), idx, 10, 10)
-    const em = (x: number, y: number) => [...px.slice((y * 10 + x) * 4, (y * 10 + x) * 4 + 4)]
-    const cor = (n: keyof typeof CORES_DA_AGUA) => Object.values(CORES_DA_AGUA[n]).map((c) => [...c])
-    expect(cor('submerso')).toContainEqual(em(1, 4))
-    expect(cor('pantano')).toContainEqual(em(8, 1))
-    expect(cor('pantano')).toContainEqual(em(5, 8))
-    expect(cor('alagavel')).toContainEqual(em(5, 9))
-    expect(em(5, 5)).toEqual([0, 0, 0, 0])
+  it('o submerso vence a várzea, a ilha seca fica fora e o arroio passa por cima', () => {
+    expect([em(5, 30), em(70, 70), em(20, 17), em(10, 80), em(30, 80), em(95, 5), em(70, 20)]).toEqual([
+      'submerso', 'submerso', 'seco', 'alagavel', 'rio', 'pantano', 'seco',
+    ])
+  })
+
+  it('arredonda os cantos e mantém as pontas do curso', () => {
+    const l = suavizar([{ lat: 0, long: 0 }, { lat: 0, long: 10 }, { lat: 10, long: 10 }], false)
+    expect(l[0]).toEqual({ lat: 0, long: 0 })
+    expect(l.at(-1)).toEqual({ lat: 10, long: 10 })
+    expect(l.some((p) => p.lat === 0 && p.long === 10)).toBe(false)
   })
 })

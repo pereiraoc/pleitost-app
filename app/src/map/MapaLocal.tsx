@@ -348,8 +348,13 @@ export function MapaLocal({
             style={{ height: '100%', width: 'auto', display: 'block' }}
           />
 
-          {idxBairros && quadro && aguaLigada && agua.length ? (
-            <CamadaDaAgua areas={agua} idx={idxBairros} latMax={quadro.latMax} longMax={quadro.longMax} />
+          {quadro && url && aguaLigada && agua.length ? (
+            <CamadaDaAgua
+              areas={agua}
+              url={url}
+              fracao={quadro.fracao}
+              marcador={(nome) => leaflet.markers.find((m) => m.nome === nome) ?? null}
+            />
           ) : null}
           {idxBairros ? <RealceBairro idx={idxBairros} bairro={realce} /> : null}
           {quadro && overlay ? overlay({ ...quadro, escala: map.view.scale }) : null}
