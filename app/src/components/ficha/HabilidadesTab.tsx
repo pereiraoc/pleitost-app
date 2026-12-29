@@ -11,7 +11,7 @@
 //   showDots/showStar por seção viram opacity dos cabeçalhos.
 import { formulaCtxDeMagia } from '../../interativa/formula-ctx'
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { reskinName, reskinText } from '../../data/reskin'
+import { reskinName, reskinPericia, reskinText } from '../../data/reskin'
 import { RodaEssencias, type SlotsCirculo } from './RodaEssencias'
 import { ehEssencia, ehMenor } from '../../rules/essencia-slots'
 import {
@@ -1518,13 +1518,13 @@ export function PericiasProfPanel({
               <SelectBox
                 ariaLabel={reskinName(c.label)}
                 value={c.pick ? `[[${c.pick}]]` : ''}
-                options={c.options.map((o) => ({ value: `[[${o}]]`, label: `${periciaEmoji(o)} ${reskinName(o)}`.trim() }))}
+                options={c.options.map((o) => ({ value: `[[${o}]]`, label: `${periciaEmoji(o)} ${reskinPericia(o)}`.trim() }))}
                 onChange={(v) => writePericiaChoicePick(model, classeBase, c, v)}
               />
             </div>
           ) : (
             <span style={{ fontWeight: 600, fontSize: 13, color: c.pick ? 'var(--blue)' : 'var(--muted)' }}>
-              {c.pick ? `${periciaEmoji(c.pick)} ${reskinName(c.pick)}`.trim() : '(não definido)'}
+              {c.pick ? `${periciaEmoji(c.pick)} ${reskinPericia(c.pick)}`.trim() : '(não definido)'}
             </span>
           )}
         </div>
@@ -2547,8 +2547,13 @@ export function writePericiaChoicePick(
 ): void {
   const nn = choice.occ !== undefined ? String(choice.occ).padStart(2, '0') : null
   const tag = nn ? `Escolha.${nn}.[[${parentTarget}]]` : `Escolha.[[${parentTarget}]]`
+  // Escolha numerada só troca a PRÓPRIA ocorrência (a irmã do mesmo pai fica);
+  // a tag sem número é de antes da numeração e nenhuma ocorrência a lê.
   const casaTag = (v: unknown) =>
-    typeof v === 'string' && /^(Escolha|Regra)[.]/.test(v) && v.includes(`[[${parentTarget}]]`)
+    typeof v === 'string' &&
+    (nn
+      ? v === tag || v === `Escolha.[[${parentTarget}]]` || v === `Regra.[[${parentTarget}]]`
+      : /^(Escolha|Regra)[.]/.test(v) && v.includes(`[[${parentTarget}]]`))
   const rows: Record<string, unknown>[] = (
     (fmPath(model.fm, 'Pericias', 'Lista') ?? []) as Record<string, unknown>[]
   ).map((r) => ({
@@ -2560,7 +2565,7 @@ export function writePericiaChoicePick(
   }))
   if (newWl) {
     const nomePick = linkLabel(newWl) || newWl
-    let row = rows.find((r) => String(r['Nome']) === nomePick)
+    let row = rows.find((r) => slugify(String(r['Nome'])) === slugify(nomePick))
     if (!row) {
       row = { Nome: nomePick, Atributo: '', Proficiencia: 'N', Bonus_Item: 0, Bonus_Especial: 0, Incrementos: [] }
       rows.push(row)
@@ -2680,8 +2685,8 @@ export function choicePickValue(c: HabChoice): string {
  *  perícia-especial vêm em display, envolvidos em `[[]]` (plugin
  *  habilidades-card.ts:428). */
 function choiceOptions(c: HabChoice): SelectOption[] {
-  const wl = c.kind === 'complementar-sel' ? c.options : c.options.map((o) => `[[${o}]]`)
-  return wl.map((o) => ({ value: o, label: linkLabelDisplay(o) }))
+  if (c.kind === 'complementar-sel') return c.options.map((o) => ({ value: o, label: linkLabelDisplay(o) }))
+  return c.options.map((o) => ({ value: `[[${o}]]`, label: linkLabelDisplay(reskinPericia(o)) }))
 }
 
 /** Options do dropdown considerando as escolhas IRMÃS (mesmo pai): remove as

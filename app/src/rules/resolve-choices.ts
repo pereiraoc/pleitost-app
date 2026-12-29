@@ -6,7 +6,7 @@
 import type { ParsedRule, RuleScope } from './rule-types'
 import type { RulesModel, FontedLink } from './rules-model'
 import { wikilinkTarget } from './rule-applier'
-import { displayName } from '../components/ficha/registry'
+import { nomeCanonico } from '../components/ficha/registry'
 
 /** Espelho de ChoiceDescriptor (plugin resolve-choices.ts:26-59). */
 export interface ChoiceDescriptor {
@@ -124,9 +124,10 @@ export function resolveChoice(
   desc: ChoiceDescriptor,
   model: RulesModel,
   transientPicks: Record<string, string>,
+  elegiveis: RulesModel = model,
 ): ChoiceDescriptor {
   if (desc.kind === 'escolha-pericia-especial' && desc.options.length === 0) {
-    desc = { ...desc, options: eligiblePericiaEspecialOptions(model) }
+    desc = { ...desc, options: eligiblePericiaEspecialOptions(elegiveis) }
   }
   const transient = transientPicks[desc.choiceKey]
   if (transient) {
@@ -177,30 +178,35 @@ export function resolveChoice(
     if (wanted) {
       const inferredName = inferPickFromIncrementos(model, wanted, desc.occurrenceWithinParent)
       if (inferredName) {
-        const pickFinal = desc.kind === 'escolha-pericia-especial' ? displayName(inferredName) : inferredName
+        const pickFinal = desc.kind === 'escolha-pericia-especial' ? nomeCanonico(inferredName) : inferredName
         return { ...desc, pick: pickFinal, source: 'inferred' }
       }
     }
   }
 
-  if (desc.options.length > 0) {
+  // Bônus de especialização não tem padrão (diverge do plugin): valeria na
+  // ficha sem ninguém escolher, e duas escolhas irmãs caíam na mesma perícia.
+  if (desc.options.length > 0 && desc.kind !== 'escolha-pericia-especial') {
     return { ...desc, pick: desc.options[0]!, source: 'default' }
   }
   return desc
 }
 
-/** Espelho de resolveAllChoices (plugin resolve-choices.ts:249-266). */
+/** Espelho de resolveAllChoices (plugin resolve-choices.ts:249-266).
+ *  `elegiveis`: ficha com as concessões já aplicadas, de onde saem as perícias
+ *  oferecidas (a da classe não está no FM salvo). Os picks vêm de `model`. */
 export function resolveAllChoices(
   discovered: Map<string, ChoiceDescriptor>,
   model: RulesModel,
   transientPicks: Record<string, string>,
+  elegiveis: RulesModel = model,
 ): Map<string, ChoiceDescriptor> {
   const distributed = distributeSiblingPicks(discovered, model, transientPicks)
   const out = new Map<string, ChoiceDescriptor>()
   for (const [key, desc] of discovered) {
     const pre = distributed.get(key)
     if (pre) out.set(key, { ...desc, pick: pre.pick, source: pre.source })
-    else out.set(key, resolveChoice(desc, model, transientPicks))
+    else out.set(key, resolveChoice(desc, model, transientPicks, elegiveis))
   }
   return out
 }
@@ -339,11 +345,12 @@ function pickListForComplementarSel(targetRaw: string | undefined, model: RulesM
   ]
 }
 
-/** Espelho de eligiblePericiaEspecialOptions (plugin resolve-choices.ts:427-433). */
+/** Espelho de eligiblePericiaEspecialOptions (plugin resolve-choices.ts:427-433).
+ *  Nome CANÔNICO: a opção é gravada na ficha; o nome do mundo é da tela. */
 function eligiblePericiaEspecialOptions(model: RulesModel): string[] {
   const out: string[] = []
   for (const [pid, p] of Object.entries(model.pericias)) {
-    if ((PROF_RANK[p.proficiencia] ?? 0) >= 1) out.push(displayName(pid))
+    if ((PROF_RANK[p.proficiencia] ?? 0) >= 1) out.push(nomeCanonico(pid))
   }
   return out.sort()
 }

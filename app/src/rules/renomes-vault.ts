@@ -12,6 +12,7 @@
 // (o nome novo nunca é chave da tabela) e devolve o MESMO objeto quando não
 // há o que migrar (preserva igualdade referencial dos memos).
 
+import { activeContextoDef } from '../data/reskin'
 import { migrarEssenciasParaSlots } from './essencia-slots'
 
 /** nomeAntigo → nomeNovo (basename da nota, sem colchetes). */
@@ -138,8 +139,31 @@ export function migrarVaultMudancas(fm: Record<string, unknown>): Record<string,
   return revogaUsos(revogaWalk(migrarRenomesDaVault(fm)) as Record<string, unknown>)
 }
 
+/** Linha de Pericias.Lista gravada com o nome do MUNDO ("Malandragem") volta pra
+ *  perícia canônica (Ladinagem), com os incrementos que tinha. Duas linhas da
+ *  mesma perícia apareciam na ficha, uma delas sem atributo. */
+export function juntarPericiasDoMundo(fm: Record<string, unknown>): Record<string, unknown> {
+  const nomes = activeContextoDef()?.pericias
+  const pericias = fm['Pericias'] as Record<string, unknown> | undefined
+  const lista = pericias?.['Lista']
+  if (!nomes || !Array.isArray(lista)) return fm
+  const canonica = new Map(Object.entries(nomes).filter(([c, m]) => c !== m && !(m in nomes)).map(([c, m]) => [m, c]))
+  const rows = lista as Record<string, unknown>[]
+  if (!rows.some((r) => canonica.has(String(r?.['Nome'])))) return fm
+  const incs = (r: Record<string, unknown>) => (Array.isArray(r['Incrementos']) ? (r['Incrementos'] as unknown[]) : [])
+  const out: Record<string, unknown>[] = rows.filter((r) => !canonica.has(String(r?.['Nome'])))
+  for (const r of rows) {
+    const nome = canonica.get(String(r?.['Nome']))
+    if (!nome) continue
+    const i = out.findIndex((x) => x['Nome'] === nome)
+    if (i < 0) out.push({ ...r, Nome: nome })
+    else out[i] = { ...out[i], Incrementos: [...incs(out[i]!), ...incs(r)] }
+  }
+  return { ...fm, Pericias: { ...pericias, Lista: out } }
+}
+
 /** TODAS as migrações de leitura da ficha (essências → slots + renomes), num
  *  ponto só — os leitores do FM do herói chamam esta, nunca as soltas. */
 export function migrarFichaLegada(fm: Record<string, unknown>): Record<string, unknown> {
-  return migrarVaultMudancas(migrarEssenciasParaSlots(fm))
+  return juntarPericiasDoMundo(migrarVaultMudancas(migrarEssenciasParaSlots(fm)))
 }

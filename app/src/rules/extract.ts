@@ -692,7 +692,7 @@ async function extractHeroRulesOnce(
               ),
             },
           }
-    resolvedChoices = resolveAllChoices(discovered, modelInferencia, transientPicks ?? {})
+    resolvedChoices = resolveAllChoices(discovered, modelInferencia, transientPicks ?? {}, workingModel)
     injectPicks(editable, resolvedChoices)
     ctx.choicesObj = buildPicksRecord(resolvedChoices)
 
